@@ -102,6 +102,24 @@ enum AutoSendPolicy {
     }
 }
 
+enum OnboardingState {
+    static let completedKey = "pinpill.onboarding.v1.completed"
+
+    static func shouldPresent(
+        defaults: UserDefaults = .standard,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        if environment["PINPILL_FORCE_ONBOARDING"] == "1" {
+            return true
+        }
+        return !defaults.bool(forKey: completedKey)
+    }
+
+    static func markCompleted(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: completedKey)
+    }
+}
+
 enum PasteVerification {
     private static func compact(_ value: String) -> String {
         value

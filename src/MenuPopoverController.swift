@@ -62,6 +62,135 @@ final class PillToggleButton: NSButton {
     }
 }
 
+final class PermissionStatusButton: NSButton {
+    var isGranted = false {
+        didSet { updateStyle() }
+    }
+    var permissionName = "" {
+        didSet { updateStyle() }
+    }
+    private var isHovering = false
+    private var isPressed = false
+    private var trackingAreaRef: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isBordered = false
+        title = ""
+        setButtonType(.momentaryPushIn)
+        focusRingType = .exterior
+        setAccessibilityRole(.button)
+        updateStyle()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: 72, height: 26) }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let old = trackingAreaRef { removeTrackingArea(old) }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovering = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovering = false
+        needsDisplay = true
+    }
+
+    override func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let pill = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let path = NSBezierPath(
+            roundedRect: pill,
+            xRadius: pill.height / 2,
+            yRadius: pill.height / 2
+        )
+
+        if isGranted {
+            let fill = isPressed ? PinPillTheme.group : PinPillTheme.groupHover
+            fill.setFill()
+            path.fill()
+            PinPillTheme.toastSuccess.withAlphaComponent(isHovering ? 0.62 : 0.42).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+
+            let dot = NSBezierPath(ovalIn: NSRect(x: 11, y: (bounds.height - 6) / 2, width: 6, height: 6))
+            PinPillTheme.toastSuccess.setFill()
+            dot.fill()
+
+            drawCentered(
+                "已授权",
+                in: NSRect(x: 7, y: 0, width: bounds.width - 7, height: bounds.height),
+                color: PinPillTheme.ink
+            )
+        } else {
+            let fill: NSColor
+            if isPressed {
+                fill = PinPillTheme.amberSwitch
+            } else if isHovering {
+                fill = PinPillTheme.amberDeep
+            } else {
+                fill = PinPillTheme.toastAmber
+            }
+            fill.setFill()
+            path.fill()
+            NSColor.white.withAlphaComponent(isHovering ? 0.28 : 0.18).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+            drawCentered(
+                "去授权",
+                in: bounds,
+                color: PinPillTheme.amberInk
+            )
+        }
+    }
+
+    private func drawCentered(_ text: String, in rect: NSRect, color: NSColor) {
+        let font = NSFont.systemFont(ofSize: 10.6, weight: .semibold)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color
+        ]
+        let size = (text as NSString).size(withAttributes: attrs)
+        let target = NSRect(
+            x: rect.midX - size.width / 2,
+            y: rect.midY - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+        (text as NSString).draw(in: target, withAttributes: attrs)
+    }
+
+    private func updateStyle() {
+        let actionText = isGranted ? "已授权，打开系统设置" : "去授权，打开系统设置"
+        setAccessibilityLabel(
+            permissionName.isEmpty ? actionText : "\(permissionName)，\(actionText)"
+        )
+        toolTip = "由 macOS 系统设置管理；点击打开对应权限页面"
+        needsDisplay = true
+    }
+}
+
 final class CountBadgeView: NSView {
     var countText = "" {
         didSet { needsDisplay = true }
@@ -530,6 +659,7 @@ final class MenuPopoverController: NSViewController {
     var onAction: ((String) -> Void)?
     var onCopyRecent: ((CaptureBundle) -> Void)?
 
+    private let onboardingView = NSView()
     private let mainView = NSView()
     private let inboxView = NSView()
     private let settingsView = NSView()
@@ -547,6 +677,7 @@ final class MenuPopoverController: NSViewController {
     private weak var inboxIconButton: NSButton?
     private let recentCard = NSView()
     private let recentEmptyLabel = NSTextField(labelWithString: "暂无最近截图")
+    private let recentRecovery = NSView()
     private let viewAllRecentBtn = NSButton()
 
     // All-recent inline list
@@ -554,9 +685,11 @@ final class MenuPopoverController: NSViewController {
     private let allRecentScroll = SlimScrollView()
     private let allRecentDoc = FlippedContentView()
     private let allRecentEmptyLabel = NSTextField(labelWithString: "还没有截图记录")
+    private let allRecentRecovery = NSView()
 
     private let inboxGrid = FlippedContentView()
     private let inboxEmptyLabel = NSTextField(labelWithString: "暂存箱是空的")
+    private let inboxRecovery = NSView()
     private let inboxPackBtn = ColorHoverButton(frame: .zero)
     private let clearInboxBtn = NSButton()
 
@@ -566,12 +699,13 @@ final class MenuPopoverController: NSViewController {
     private let allInboxScroll = SlimScrollView()
     private let allInboxDoc = FlippedContentView()
     private let allInboxEmptyLabel = NSTextField(labelWithString: "暂存箱是空的")
+    private let allInboxRecovery = NSView()
 
     // Settings rows
     private let scIcon = NSImageView()
-    private let scSwitch = PillToggleButton(frame: .zero)
+    private let scSwitch = PermissionStatusButton(frame: .zero)
     private let axIcon = NSImageView()
-    private let axSwitch = PillToggleButton(frame: .zero)
+    private let axSwitch = PermissionStatusButton(frame: .zero)
     private let autoSendIcon = NSImageView()
     private let autoSendSwitch = PillToggleButton(frame: .zero)
 
@@ -791,6 +925,44 @@ final class MenuPopoverController: NSViewController {
         b.action = action
     }
 
+    private func makeRecoveryButton(title: String, symbol: String, action: Selector) -> NSButton {
+        let b = NSButton(title: "  \(title)", target: self, action: action)
+        b.image = sfIcon(symbol, size: 11.5, tint: PinPillTheme.iconPearl, relief: true)
+        b.imagePosition = .imageLeft
+        b.imageHugsTitle = true
+        b.alignment = .center
+        b.isBordered = false
+        b.wantsLayer = true
+        b.font = NSFont.systemFont(ofSize: 10.2, weight: .medium)
+        b.contentTintColor = ink.withAlphaComponent(0.9)
+        b.layer?.cornerRadius = 6
+        b.layer?.backgroundColor = PinPillTheme.groupHover.cgColor
+        b.layer?.borderWidth = 1
+        b.layer?.borderColor = NSColor.white.withAlphaComponent(0.085).cgColor
+        b.focusRingType = .exterior
+        b.setAccessibilityLabel(title)
+        return b
+    }
+
+    private func configureRecovery(
+        _ container: NSView,
+        folderTitle: String,
+        folderAction: Selector
+    ) {
+        container.subviews.forEach { $0.removeFromSuperview() }
+        let folder = makeRecoveryButton(title: folderTitle, symbol: "folder", action: folderAction)
+        let log = makeRecoveryButton(title: "查看日志", symbol: "doc.text.magnifyingglass", action: #selector(tapOpenLog))
+        let folderW: CGFloat = folderTitle.count > 5 ? 112 : 96
+        let logW: CGFloat = 88
+        let gap: CGFloat = 8
+        let totalW = folderW + gap + logW
+        let startX = max(0, (container.bounds.width - totalW) / 2)
+        folder.frame = NSRect(x: startX, y: 0, width: folderW, height: 28)
+        log.frame = NSRect(x: startX + folderW + gap, y: 0, width: logW, height: 28)
+        container.addSubview(folder)
+        container.addSubview(log)
+    }
+
     private func makeActionButton(title: String, symbol: String, tint: NSColor, bg: NSColor, action: Selector) -> NSButton {
         let b = NSButton()
         configureActionButton(b, title: title, symbol: symbol, tint: tint, bg: bg, action: action)
@@ -889,6 +1061,7 @@ final class MenuPopoverController: NSViewController {
     private let rowPitch: CGFloat = 48
     private let panelW: CGFloat = 400
     private let compactH: CGFloat = 294
+    private let onboardingH: CGFloat = 370
     private let settingsH: CGFloat = 448
     private let inboxH: CGFloat = 500
     private let favoritesH: CGFloat = 404
@@ -921,7 +1094,8 @@ final class MenuPopoverController: NSViewController {
 
     private func showOnly(_ target: NSView) {
         let newH: CGFloat
-        if target === dockManagerView { newH = managerH }
+        if target === onboardingView { newH = onboardingH }
+        else if target === dockManagerView { newH = managerH }
         else if target === settingsView { newH = settingsH }
         else if target === inboxView { newH = inboxPanelHeight(for: InboxStore.load().count) }
         else if target === favoritesView { newH = favoritesPanelHeight(for: VaultStore.savedSlices().count) }
@@ -933,7 +1107,9 @@ final class MenuPopoverController: NSViewController {
         preferredContentSize = newSize
         onResize?(newSize)
 
-        if target === settingsView {
+        if target === onboardingView {
+            onboardingView.frame = NSRect(origin: .zero, size: newSize)
+        } else if target === settingsView {
             settingsView.frame = NSRect(origin: .zero, size: newSize)
         } else if target === dockManagerView {
             dockManagerView.frame = NSRect(origin: .zero, size: newSize)
@@ -955,6 +1131,12 @@ final class MenuPopoverController: NSViewController {
             allInboxCard.frame = NSRect(x: 18, y: 18, width: cardW, height: cardH)
             allInboxScroll.frame = allInboxCard.bounds
             allInboxEmptyLabel.frame = NSRect(x: 0, y: (cardH - 20) / 2, width: cardW, height: 20)
+            allInboxRecovery.frame = NSRect(
+                x: 0,
+                y: (cardH - 20) / 2 - 38,
+                width: cardW,
+                height: 28
+            )
             rebuildAllInboxList()
         } else if target === allRecentView {
             allRecentView.frame = NSRect(origin: .zero, size: newSize)
@@ -963,9 +1145,16 @@ final class MenuPopoverController: NSViewController {
             allRecentCard.frame = NSRect(x: 18, y: 18, width: cardW, height: cardH)
             allRecentScroll.frame = allRecentCard.bounds
             allRecentEmptyLabel.frame = NSRect(x: 0, y: (cardH - 20) / 2, width: cardW, height: 20)
+            allRecentRecovery.frame = NSRect(
+                x: 0,
+                y: (cardH - 20) / 2 - 38,
+                width: cardW,
+                height: 28
+            )
             rebuildAllRecentList()
         }
 
+        onboardingView.isHidden = (target !== onboardingView)
         mainView.isHidden = (target !== mainView)
         inboxView.isHidden = (target !== inboxView)
         settingsView.isHidden = (target !== settingsView)
@@ -986,6 +1175,93 @@ final class MenuPopoverController: NSViewController {
         root.layer?.backgroundColor = panelBG.cgColor
         root.layer?.borderWidth = 1
         root.layer?.borderColor = NSColor.white.withAlphaComponent(0.105).cgColor
+
+        // ==================== 0. FIRST-RUN GUIDE ====================
+        onboardingView.frame = NSRect(x: 0, y: 0, width: w, height: onboardingH)
+        onboardingView.isHidden = true
+        let guideMark = makeBrandMark(x: 20, y: onboardingH - 51, size: 22)
+        onboardingView.addSubview(guideMark)
+        let guideTitle = NSTextField(labelWithString: "开始使用 PinPill")
+        guideTitle.font = NSFont.systemFont(ofSize: 15.5, weight: .semibold)
+        guideTitle.textColor = ink
+        guideTitle.frame = NSRect(x: 50, y: onboardingH - 45, width: 220, height: 20)
+        onboardingView.addSubview(guideTitle)
+        let guideSub = NSTextField(labelWithString: "按 ⌘ ⇧ 2 定格屏幕，框选要留下的部分。")
+        guideSub.font = NSFont.systemFont(ofSize: 11.2, weight: .regular)
+        guideSub.textColor = mutedInk
+        guideSub.frame = NSRect(x: 20, y: onboardingH - 78, width: w - 40, height: 17)
+        onboardingView.addSubview(guideSub)
+
+        let guideCard = NSView(frame: NSRect(x: 18, y: 104, width: w - 36, height: 156))
+        guideCard.wantsLayer = true
+        guideCard.layer?.cornerRadius = 8
+        guideCard.layer?.masksToBounds = true
+        guideCard.layer?.backgroundColor = groupBG.cgColor
+        guideCard.layer?.borderWidth = 1
+        guideCard.layer?.borderColor = NSColor.white.withAlphaComponent(0.055).cgColor
+        onboardingView.addSubview(guideCard)
+
+        guideCard.addSubview(
+            makeOnboardingRow(
+                symbol: "rectangle.stack",
+                title: "最近截图",
+                detail: "临时记录，自动滚动替换",
+                y: 104,
+                width: guideCard.bounds.width
+            )
+        )
+        guideCard.addSubview(makeGuideDivider(y: 104, width: guideCard.bounds.width))
+        guideCard.addSubview(
+            makeOnboardingRow(
+                symbol: "tray",
+                title: "暂存箱",
+                detail: "本次任务的多条素材，打包发给 AI",
+                y: 52,
+                width: guideCard.bounds.width
+            )
+        )
+        guideCard.addSubview(makeGuideDivider(y: 52, width: guideCard.bounds.width))
+        guideCard.addSubview(
+            makeOnboardingRow(
+                symbol: "bookmark",
+                title: "收藏夹",
+                detail: "值得长期保留的切片",
+                y: 0,
+                width: guideCard.bounds.width
+            )
+        )
+
+        let guideStart = NSButton(title: "  开始划选", target: self, action: #selector(tapOnboardingStart))
+        guideStart.image = sfIcon("viewfinder", size: 15, tint: .white, relief: true)
+        guideStart.imagePosition = .imageLeft
+        guideStart.imageHugsTitle = true
+        guideStart.alignment = .center
+        guideStart.isBordered = false
+        guideStart.wantsLayer = true
+        guideStart.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        guideStart.contentTintColor = .white
+        guideStart.layer?.cornerRadius = 8
+        guideStart.layer?.backgroundColor = amber.cgColor
+        guideStart.focusRingType = .exterior
+        guideStart.frame = NSRect(x: 18, y: 26, width: 230, height: 40)
+        guideStart.setAccessibilityLabel("开始划选，Command Shift 2")
+        guideStart.setAccessibilityHelp("关闭引导并立即定格当前屏幕")
+        onboardingView.addSubview(guideStart)
+
+        let guideLater = NSButton(title: "稍后", target: self, action: #selector(tapOnboardingDone))
+        guideLater.isBordered = false
+        guideLater.wantsLayer = true
+        guideLater.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        guideLater.contentTintColor = ink
+        guideLater.layer?.cornerRadius = 8
+        guideLater.layer?.backgroundColor = groupBG.cgColor
+        guideLater.layer?.borderWidth = 1
+        guideLater.layer?.borderColor = NSColor.white.withAlphaComponent(0.07).cgColor
+        guideLater.focusRingType = .exterior
+        guideLater.frame = NSRect(x: 254, y: 26, width: 128, height: 40)
+        guideLater.setAccessibilityLabel("稍后，进入主面板")
+        onboardingView.addSubview(guideLater)
+        root.addSubview(onboardingView)
 
         // ==================== 1. MAIN VIEW ====================
         mainView.frame = NSRect(x: 0, y: 0, width: w, height: h)
@@ -1094,6 +1370,9 @@ final class MenuPopoverController: NSViewController {
         recentEmptyLabel.alignment = .center
         recentEmptyLabel.frame = NSRect(x: 0, y: 0, width: w - 36, height: 20)
         recentCard.addSubview(recentEmptyLabel)
+        recentRecovery.frame = NSRect(x: 0, y: 0, width: w - 36, height: 28)
+        recentRecovery.isHidden = true
+        recentCard.addSubview(recentRecovery)
         [brandMark, brand, settingsBtn, favoritesBtn, inboxBtn, inboxBadge, capture, recentTitle, viewAllRecentBtn, recentCard].forEach {
             $0.autoresizingMask = [.minYMargin]
         }
@@ -1126,6 +1405,9 @@ final class MenuPopoverController: NSViewController {
         inboxEmptyLabel.alignment = .center
         inboxEmptyLabel.frame = NSRect(x: 0, y: 70, width: w - 36, height: 20)
         inboxGrid.addSubview(inboxEmptyLabel)
+        inboxRecovery.frame = NSRect(x: 0, y: 42, width: w - 36, height: 28)
+        inboxRecovery.isHidden = true
+        inboxGrid.addSubview(inboxRecovery)
 
         inboxPackBtn.title = "  打包发给 AI"
         inboxPackBtn.image = paperPlaneTrailIcon(size: 18, tint: .white)
@@ -1201,7 +1483,9 @@ final class MenuPopoverController: NSViewController {
         // Permissions: 屏幕录制 / 辅助功能 / 自动发送
         let permCard = makeInsetCard(y: sh - 210, height: rowPitch * 3)
         let permW = permCard.bounds.width
-        let permSubW = permW - 14 - 42 - 8 - 152
+        let permissionActionW: CGFloat = 72
+        let permissionSubX: CGFloat = 138
+        let permSubW = permW - 14 - permissionActionW - 8 - permissionSubX
 
         let scRowY = rowPitch * 2
         let scTile = NSView(frame: NSRect(x: 12, y: scRowY + 8, width: 32, height: 32))
@@ -1213,18 +1497,22 @@ final class MenuPopoverController: NSViewController {
         let scLbl = NSTextField(labelWithString: "屏幕录制")
         scLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
         scLbl.textColor = ink
-        scLbl.frame = NSRect(x: 56, y: scRowY + 15, width: 92, height: 18)
+        scLbl.frame = NSRect(x: 56, y: scRowY + 15, width: 76, height: 18)
         permCard.addSubview(scLbl)
         let scSub = NSTextField(labelWithString: "必须开启才能截图")
         scSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
         scSub.textColor = mutedInk
-        scSub.frame = NSRect(x: 152, y: scRowY + 17, width: permSubW, height: 15)
+        scSub.frame = NSRect(x: permissionSubX, y: scRowY + 17, width: permSubW, height: 15)
         permCard.addSubview(scSub)
+        scSwitch.permissionName = "屏幕录制"
         scSwitch.target = self
         scSwitch.action = #selector(tapScreenSwitch)
-        scSwitch.setAccessibilityLabel("屏幕录制")
-        scSwitch.toolTip = "在系统设置中管理屏幕录制权限"
-        scSwitch.frame = NSRect(x: permW - 14 - 42, y: scRowY + (rowPitch - 25) / 2, width: 42, height: 25)
+        scSwitch.frame = NSRect(
+            x: permW - 14 - permissionActionW,
+            y: scRowY + (rowPitch - 26) / 2,
+            width: permissionActionW,
+            height: 26
+        )
         permCard.addSubview(scSwitch)
 
         let permDiv = NSView(frame: NSRect(x: 56, y: rowPitch * 2 - 0.5, width: permW - 70, height: 1))
@@ -1242,18 +1530,22 @@ final class MenuPopoverController: NSViewController {
         let axLbl = NSTextField(labelWithString: "辅助功能")
         axLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
         axLbl.textColor = ink
-        axLbl.frame = NSRect(x: 56, y: axRowY + 15, width: 92, height: 18)
+        axLbl.frame = NSRect(x: 56, y: axRowY + 15, width: 76, height: 18)
         permCard.addSubview(axLbl)
-        let axSub = NSTextField(labelWithString: "自动发送需要，手动复制不需要")
+        let axSub = NSTextField(labelWithString: "仅自动发送需要")
         axSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
         axSub.textColor = mutedInk
-        axSub.frame = NSRect(x: 152, y: axRowY + 17, width: permSubW, height: 15)
+        axSub.frame = NSRect(x: permissionSubX, y: axRowY + 17, width: permSubW, height: 15)
         permCard.addSubview(axSub)
+        axSwitch.permissionName = "辅助功能"
         axSwitch.target = self
         axSwitch.action = #selector(tapAccessibilitySwitch)
-        axSwitch.setAccessibilityLabel("辅助功能")
-        axSwitch.toolTip = "仅自动发送需要；手动复制和粘贴不需要"
-        axSwitch.frame = NSRect(x: permW - 14 - 42, y: axRowY + (rowPitch - 25) / 2, width: 42, height: 25)
+        axSwitch.frame = NSRect(
+            x: permW - 14 - permissionActionW,
+            y: axRowY + (rowPitch - 26) / 2,
+            width: permissionActionW,
+            height: 26
+        )
         permCard.addSubview(axSwitch)
 
         let axDiv = NSView(frame: NSRect(x: 56, y: rowPitch - 0.5, width: permW - 70, height: 1))
@@ -1270,12 +1562,12 @@ final class MenuPopoverController: NSViewController {
         let autoLbl = NSTextField(labelWithString: "自动发送")
         autoLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
         autoLbl.textColor = ink
-        autoLbl.frame = NSRect(x: 56, y: 15, width: 92, height: 18)
+        autoLbl.frame = NSRect(x: 56, y: 15, width: 76, height: 18)
         permCard.addSubview(autoLbl)
-        let autoSub = NSTextField(labelWithString: "默认关闭 · 验证通过后才按回车")
+        let autoSub = NSTextField(labelWithString: "默认关闭 · 校验后自动回车")
         autoSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
         autoSub.textColor = mutedInk
-        autoSub.frame = NSRect(x: 152, y: 17, width: permSubW, height: 15)
+        autoSub.frame = NSRect(x: permissionSubX, y: 17, width: permSubW, height: 15)
         permCard.addSubview(autoSub)
         autoSendSwitch.target = self
         autoSendSwitch.action = #selector(tapAutoSendSwitch)
@@ -1429,6 +1721,9 @@ final class MenuPopoverController: NSViewController {
             height: 20
         )
         allRecentCard.addSubview(allRecentEmptyLabel)
+        allRecentRecovery.frame = NSRect(x: 0, y: 0, width: allRecentCard.bounds.width, height: 28)
+        allRecentRecovery.isHidden = true
+        allRecentCard.addSubview(allRecentRecovery)
         root.addSubview(allRecentView)
 
         // ==================== 6. FAVORITES NINE-GRID ====================
@@ -1496,6 +1791,9 @@ final class MenuPopoverController: NSViewController {
         allInboxEmptyLabel.alignment = .center
         allInboxEmptyLabel.frame = NSRect(x: 0, y: (allInboxCard.bounds.height - 20) / 2, width: allInboxCard.bounds.width, height: 20)
         allInboxCard.addSubview(allInboxEmptyLabel)
+        allInboxRecovery.frame = NSRect(x: 0, y: 0, width: allInboxCard.bounds.width, height: 28)
+        allInboxRecovery.isHidden = true
+        allInboxCard.addSubview(allInboxRecovery)
         root.addSubview(allInboxView)
 
         self.view = root
@@ -1518,6 +1816,41 @@ final class MenuPopoverController: NSViewController {
         rLbl.frame = NSRect(x: width - 34, y: 1, width: 32, height: 15)
         hv.addSubview(rLbl)
         return hv
+    }
+
+    private func makeOnboardingRow(
+        symbol: String,
+        title: String,
+        detail: String,
+        y: CGFloat,
+        width: CGFloat
+    ) -> NSView {
+        let row = NSView(frame: NSRect(x: 0, y: y, width: width, height: 52))
+        let tile = makeIconTile(
+            symbol: symbol,
+            frame: NSRect(x: 12, y: 10, width: 32, height: 32),
+            tint: PinPillTheme.iconPearl
+        )
+        row.addSubview(tile)
+        let titleLabel = NSTextField(labelWithString: title)
+        titleLabel.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
+        titleLabel.textColor = ink
+        titleLabel.frame = NSRect(x: 56, y: 17, width: 70, height: 18)
+        row.addSubview(titleLabel)
+        let detailLabel = NSTextField(labelWithString: detail)
+        detailLabel.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
+        detailLabel.textColor = mutedInk
+        detailLabel.lineBreakMode = .byTruncatingTail
+        detailLabel.frame = NSRect(x: 132, y: 19, width: max(1, width - 144), height: 15)
+        row.addSubview(detailLabel)
+        return row
+    }
+
+    private func makeGuideDivider(y: CGFloat, width: CGFloat) -> NSView {
+        let divider = NSView(frame: NSRect(x: 56, y: y - 0.5, width: width - 68, height: 1))
+        divider.wantsLayer = true
+        divider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+        return divider
     }
 
     private func makeDockCardRow(act: RouteAction, idx: Int, isOn: Bool, y: CGFloat, width: CGFloat) -> NSView {
@@ -1600,10 +1933,34 @@ final class MenuPopoverController: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
-        navigationStack = [mainView]
-        showOnly(mainView)
+        if OnboardingState.shouldPresent() {
+            navigationStack = [onboardingView]
+            showOnly(onboardingView)
+        } else {
+            navigationStack = [mainView]
+            showOnly(mainView)
+        }
         refresh()
         startPolling()
+    }
+
+    @objc private func showOnboardingForPreview() {
+        navigationStack = [onboardingView]
+        showOnly(onboardingView)
+    }
+
+    @objc private func tapOnboardingStart() {
+        OnboardingState.markCompleted()
+        navigationStack = [mainView]
+        showOnly(mainView)
+        onAction?("capture")
+    }
+
+    @objc private func tapOnboardingDone() {
+        OnboardingState.markCompleted()
+        navigationStack = [mainView]
+        refresh()
+        showOnly(mainView)
     }
 
     override func viewDidDisappear() {
@@ -1811,7 +2168,15 @@ final class MenuPopoverController: NSViewController {
                 height: emptyH
             )
             recentEmptyLabel.stringValue = loadResult.warning ?? "暂无最近截图"
-            recentEmptyLabel.frame = NSRect(x: 0, y: (emptyH - 20) / 2, width: cardWidth, height: 20)
+            if loadResult.warning != nil {
+                recentEmptyLabel.frame = NSRect(x: 8, y: 41, width: cardWidth - 16, height: 17)
+                recentRecovery.frame = NSRect(x: 0, y: 8, width: cardWidth, height: 28)
+                configureRecovery(recentRecovery, folderTitle: "打开缓存目录", folderAction: #selector(tapOpenCacheFolder))
+                recentCard.addSubview(recentRecovery)
+                recentRecovery.isHidden = false
+            } else {
+                recentEmptyLabel.frame = NSRect(x: 0, y: (emptyH - 20) / 2, width: cardWidth, height: 20)
+            }
             recentCard.addSubview(recentEmptyLabel)
             return
         }
@@ -1853,6 +2218,34 @@ final class MenuPopoverController: NSViewController {
             allRecentScroll.isHidden = true
             allRecentEmptyLabel.isHidden = false
             allRecentEmptyLabel.stringValue = loadResult.warning ?? "还没有保存记录"
+            if loadResult.warning != nil {
+                allRecentEmptyLabel.frame = NSRect(
+                    x: 8,
+                    y: allRecentCard.bounds.midY + 8,
+                    width: width - 16,
+                    height: 18
+                )
+                allRecentRecovery.frame = NSRect(
+                    x: 0,
+                    y: allRecentCard.bounds.midY - 34,
+                    width: allRecentCard.bounds.width,
+                    height: 28
+                )
+                configureRecovery(
+                    allRecentRecovery,
+                    folderTitle: "打开缓存目录",
+                    folderAction: #selector(tapOpenCacheFolder)
+                )
+                allRecentRecovery.isHidden = false
+            } else {
+                allRecentEmptyLabel.frame = NSRect(
+                    x: 0,
+                    y: (allRecentCard.bounds.height - 20) / 2,
+                    width: width,
+                    height: 20
+                )
+                allRecentRecovery.isHidden = true
+            }
             allRecentDoc.frame = NSRect(x: 0, y: 0, width: width, height: 1)
             allRecentScroll.refreshSlimIndicator()
             return
@@ -1860,6 +2253,7 @@ final class MenuPopoverController: NSViewController {
 
         allRecentScroll.isHidden = false
         allRecentEmptyLabel.isHidden = true
+        allRecentRecovery.isHidden = true
         let rowH: CGFloat = rowPitch
         let contentH = max(CGFloat(items.count) * rowH, allRecentCard.bounds.height)
         allRecentDoc.frame = NSRect(x: 0, y: 0, width: width, height: contentH)
@@ -1894,7 +2288,19 @@ final class MenuPopoverController: NSViewController {
             inboxGrid.layer?.borderWidth = 0
             inboxEmptyLabel.isHidden = false
             inboxEmptyLabel.stringValue = loadResult.warning ?? "暂存箱是空的"
-            inboxEmptyLabel.frame = NSRect(x: 0, y: (emptyH - 20) / 2, width: cardWidth, height: 20)
+            if loadResult.warning != nil {
+                inboxEmptyLabel.frame = NSRect(x: 8, y: 45, width: cardWidth - 16, height: 17)
+                inboxRecovery.frame = NSRect(x: 0, y: 9, width: cardWidth, height: 28)
+                configureRecovery(
+                    inboxRecovery,
+                    folderTitle: "打开暂存箱目录",
+                    folderAction: #selector(tapOpenInboxFolder)
+                )
+                inboxGrid.addSubview(inboxRecovery)
+                inboxRecovery.isHidden = false
+            } else {
+                inboxEmptyLabel.frame = NSRect(x: 0, y: (emptyH - 20) / 2, width: cardWidth, height: 20)
+            }
             inboxGrid.addSubview(inboxEmptyLabel)
             inboxPackBtn.isHidden = true
             clearInboxBtn.isHidden = true
@@ -1967,12 +2373,41 @@ final class MenuPopoverController: NSViewController {
             allInboxScroll.isHidden = true
             allInboxEmptyLabel.isHidden = false
             allInboxEmptyLabel.stringValue = loadResult.warning ?? "暂存箱是空的"
+            if loadResult.warning != nil {
+                allInboxEmptyLabel.frame = NSRect(
+                    x: 8,
+                    y: allInboxCard.bounds.midY + 8,
+                    width: width - 16,
+                    height: 18
+                )
+                allInboxRecovery.frame = NSRect(
+                    x: 0,
+                    y: allInboxCard.bounds.midY - 34,
+                    width: allInboxCard.bounds.width,
+                    height: 28
+                )
+                configureRecovery(
+                    allInboxRecovery,
+                    folderTitle: "打开暂存箱目录",
+                    folderAction: #selector(tapOpenInboxFolder)
+                )
+                allInboxRecovery.isHidden = false
+            } else {
+                allInboxEmptyLabel.frame = NSRect(
+                    x: 0,
+                    y: (allInboxCard.bounds.height - 20) / 2,
+                    width: width,
+                    height: 20
+                )
+                allInboxRecovery.isHidden = true
+            }
             allInboxDoc.frame = NSRect(x: 0, y: 0, width: width, height: 1)
             allInboxScroll.refreshSlimIndicator()
             return
         }
         allInboxScroll.isHidden = false
         allInboxEmptyLabel.isHidden = true
+        allInboxRecovery.isHidden = true
         allInboxEmptyLabel.stringValue = "暂存箱是空的"
         let rowH: CGFloat = rowPitch
         let contentH = max(CGFloat(items.count) * rowH, allInboxCard.bounds.height)
@@ -2048,11 +2483,11 @@ final class MenuPopoverController: NSViewController {
         gearDot.isHidden = (scOK && axOK)
 
         scIcon.image = sfIcon("video.fill", size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
-        scSwitch.state = scOK ? .on : .off
+        scSwitch.isGranted = scOK
 
         let axSym = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil) != nil ? "accessibility" : "figure.stand"
         axIcon.image = sfIcon(axSym, size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
-        axSwitch.state = axOK ? .on : .off
+        axSwitch.isGranted = axOK
 
         autoSendIcon.image = sfIcon(
             "paperplane.fill",
@@ -2155,7 +2590,7 @@ final class MenuPopoverController: NSViewController {
     @objc private func tapScreenSwitch() {
         let scOK = CGPreflightScreenCaptureAccess()
         if !scOK { _ = CGRequestScreenCaptureAccess() }
-        scSwitch.state = scOK ? .on : .off
+        scSwitch.isGranted = scOK
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
         }
@@ -2164,7 +2599,7 @@ final class MenuPopoverController: NSViewController {
     @objc private func tapAccessibilitySwitch() {
         let axOK = AutoSend.hasAccessibility()
         if !axOK { _ = AutoSend.promptAccessibilityIfNeeded() }
-        axSwitch.state = axOK ? .on : .off
+        axSwitch.isGranted = axOK
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
@@ -2190,6 +2625,9 @@ final class MenuPopoverController: NSViewController {
     }
 
     @objc private func tapCapture() { onAction?("capture") }
+    @objc private func tapOpenCacheFolder() { onAction?("openCache") }
+    @objc private func tapOpenInboxFolder() { onAction?("openInbox") }
+    @objc private func tapOpenLog() { onAction?("openLog") }
     @objc private func tapOpenInbox() { onAction?("openInbox") }
     @objc private func tapExportInbox() { onAction?("exportInbox") }
     @objc private func tapCopyMD() { onAction?("copyMD") }

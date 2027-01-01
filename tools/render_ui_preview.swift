@@ -56,6 +56,7 @@ func render(_ fileName: String, invoke selectorName: String) {
 }
 
 trace("start snapshots")
+render("00-onboarding.png", invoke: "showOnboardingForPreview")
 render("01-main.png", invoke: "showMain")
 render("02-settings.png", invoke: "showSettings")
 render("03-all-recent.png", invoke: "showAllRecent")

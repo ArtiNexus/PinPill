@@ -42,6 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         } else if !CGPreflightScreenCaptureAccess() {
             promptScreenRecordingPermission()
+            presentFirstRunIfNeeded()
+        } else if OnboardingState.shouldPresent() {
+            presentFirstRunIfNeeded()
         } else if let screen = NSScreen.main {
             ToastHUD.show("⌘⇧2 划选 · 暂存箱=本次任务 · 收藏夹=长期保存", on: screen)
         }
@@ -112,6 +115,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             case "openCache": self.hideMenuPanel(); NSWorkspace.shared.open(CacheStore.rootDir)
             case "openSaved": self.hideMenuPanel(); NSWorkspace.shared.open(VaultStore.rootDir)
+            case "openLog":
+                self.hideMenuPanel()
+                lpLog("log_opened_from_recovery_action")
+                let logURL = FileManager.default.homeDirectoryForCurrentUser
+                    .appendingPathComponent("Library/Logs/PinPill.log")
+                NSWorkspace.shared.open(logURL)
             case "quit": NSApp.terminate(nil)
             default: break
             }
@@ -145,6 +154,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func hideMenuPanel() {
         if let m = outsideClickMonitor { NSEvent.removeMonitor(m); outsideClickMonitor = nil }
         menuPanel?.orderOut(nil)
+    }
+
+    private func presentFirstRunIfNeeded() {
+        guard OnboardingState.shouldPresent() else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let panel = self.menuPanel, !panel.isVisible else { return }
+            self.togglePopover()
+        }
     }
 
     @objc private func togglePopover() {
@@ -318,7 +335,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     width: rect.width * scaleX,
                     height: rect.height * scaleY
                 ).integral
-                guard let cropped = frozenImage.cropping(to: cropRect) else { return }
+                guard let cropped = frozenImage.cropping(to: cropRect) else {
+                    ToastHUD.show("无法读取划选区域 · 请重试", on: screen)
+                    return
+                }
+                ToastHUD.showProcessing("正在识别划选内容…", on: screen)
 
                 let mode: String
                 let clipFmt: String

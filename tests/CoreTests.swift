@@ -172,6 +172,25 @@ expect(
     "auto-send approval is stored per target"
 )
 approvalDefaults.removePersistentDomain(forName: "pinpill-approval-tests-\(ProcessInfo.processInfo.processIdentifier)")
+let onboardingDefaults = UserDefaults(suiteName: "pinpill-onboarding-tests-\(ProcessInfo.processInfo.processIdentifier)")!
+onboardingDefaults.removePersistentDomain(forName: "pinpill-onboarding-tests-\(ProcessInfo.processInfo.processIdentifier)")
+expect(
+    OnboardingState.shouldPresent(defaults: onboardingDefaults, environment: [:]),
+    "first-run guide is shown until completed"
+)
+OnboardingState.markCompleted(defaults: onboardingDefaults)
+expect(
+    !OnboardingState.shouldPresent(defaults: onboardingDefaults, environment: [:]),
+    "first-run guide stays dismissed after completion"
+)
+expect(
+    OnboardingState.shouldPresent(
+        defaults: onboardingDefaults,
+        environment: ["PINPILL_FORCE_ONBOARDING": "1"]
+    ),
+    "preview environment can force the first-run guide"
+)
+onboardingDefaults.removePersistentDomain(forName: "pinpill-onboarding-tests-\(ProcessInfo.processInfo.processIdentifier)")
 let pasteExpectation = "PinPill synthetic paste verification payload with unique ending"
 expect(
     PasteVerification.isExpectedPaste(

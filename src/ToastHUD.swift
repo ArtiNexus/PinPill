@@ -45,6 +45,7 @@ private final class ToastTitleView: NSView {
 
 final class ToastHUD {
     static var currentWindow: NSWindow?
+    private static var processingWindow: NSWindow?
 
     private enum Tone {
         case success
@@ -58,6 +59,7 @@ final class ToastHUD {
 
     static func showResult(title: String, confidence: Double?, savedTokens: Int?, redacted: Int, accent: NSColor, on screen: NSScreen) {
         DispatchQueue.main.async {
+            dismissProcessingLocked()
             if let old = currentWindow { currentWindow = nil; old.orderOut(nil) }
 
             let tone = inferredTone(title: title, confidence: confidence)
@@ -131,11 +133,17 @@ final class ToastHUD {
                     .priority: NSAccessibilityPriorityLevel.high.rawValue
                 ]
             )
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.18
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                win.animator().alphaValue = 1
-                win.animator().setFrame(rect, display: true)
+            let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            if reduceMotion {
+                win.alphaValue = 1
+                win.setFrame(rect, display: true)
+            } else {
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.18
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    win.animator().alphaValue = 1
+                    win.animator().setFrame(rect, display: true)
+                }
             }
 
             let visibleDuration: TimeInterval
@@ -146,16 +154,118 @@ final class ToastHUD {
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + visibleDuration) {
                 if currentWindow === win {
-                    NSAnimationContext.runAnimationGroup({ ctx in
-                        ctx.duration = 0.25
-                        win.animator().alphaValue = 0
-                    }, completionHandler: {
+                    let finish = {
                         win.orderOut(nil)
                         if currentWindow === win { currentWindow = nil }
-                    })
+                    }
+                    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                        finish()
+                    } else {
+                        NSAnimationContext.runAnimationGroup({ ctx in
+                            ctx.duration = 0.25
+                            win.animator().alphaValue = 0
+                        }, completionHandler: finish)
+                    }
                 }
             }
         }
+    }
+
+    static func showProcessing(_ text: String, on screen: NSScreen) {
+        DispatchQueue.main.async {
+            if let old = currentWindow { currentWindow = nil; old.orderOut(nil) }
+            dismissProcessingLocked()
+
+            let font = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+            let textWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+            let leftInset: CGFloat = 14
+            let spinnerSize: CGFloat = 16
+            let iconTextGap: CGFloat = 9
+            let rightInset: CGFloat = 16
+            let desiredWidth = leftInset + spinnerSize + iconTextGap + textWidth + rightInset
+            let maxWidth = max(220, screen.frame.width - 80)
+            let w = min(maxWidth, desiredWidth)
+            let h: CGFloat = 36
+            let rect = NSRect(x: screen.frame.midX - w / 2, y: screen.frame.maxY - h - 42, width: w, height: h)
+
+            let win = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+            win.isReleasedWhenClosed = false
+            win.level = .statusBar
+            win.isOpaque = false
+            win.backgroundColor = .clear
+            win.hasShadow = true
+            win.ignoresMouseEvents = true
+            win.collectionBehavior = [.canJoinAllSpaces, .transient]
+
+            let capsule = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
+            capsule.appearance = NSAppearance(named: .darkAqua)
+            capsule.wantsLayer = true
+            capsule.layer?.cornerRadius = h / 2
+            capsule.layer?.masksToBounds = true
+            capsule.layer?.backgroundColor = PinPillTheme.toastAmber.cgColor
+            capsule.layer?.borderWidth = 1
+            capsule.layer?.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+
+            let spinner = NSProgressIndicator(
+                frame: NSRect(
+                    x: leftInset,
+                    y: (h - spinnerSize) / 2,
+                    width: spinnerSize,
+                    height: spinnerSize
+                )
+            )
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.isIndeterminate = true
+            spinner.isDisplayedWhenStopped = true
+            spinner.appearance = NSAppearance(named: .aqua)
+            capsule.addSubview(spinner)
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                spinner.startAnimation(nil)
+            }
+
+            let textSize = (text as NSString).size(withAttributes: [.font: font])
+            let titleView = ToastTitleView(title: text, font: font)
+            titleView.frame = NSRect(
+                x: leftInset + spinnerSize + iconTextGap,
+                y: (h - textSize.height) / 2,
+                width: min(textWidth, max(1, w - leftInset - spinnerSize - iconTextGap - rightInset)),
+                height: textSize.height
+            )
+            capsule.addSubview(titleView)
+
+            win.contentView = capsule
+            win.orderFrontRegardless()
+            processingWindow = win
+            NSAccessibility.post(
+                element: win,
+                notification: .announcementRequested,
+                userInfo: [
+                    .announcement: text,
+                    .priority: NSAccessibilityPriorityLevel.medium.rawValue
+                ]
+            )
+
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                if processingWindow === win {
+                    spinner.stopAnimation(nil)
+                    win.orderOut(nil)
+                    processingWindow = nil
+                }
+            }
+        }
+    }
+
+    static func dismissProcessing() {
+        DispatchQueue.main.async {
+            dismissProcessingLocked()
+        }
+    }
+
+    private static func dismissProcessingLocked() {
+        guard let window = processingWindow else { return }
+        processingWindow = nil
+        window.orderOut(nil)
     }
 
     private static func inferredTone(title: String, confidence: Double?) -> Tone {
