@@ -11,7 +11,7 @@ FMT="${2:-markdown}"
 JSON_OUT="$("${ROOT_DIR}/bin/pinpill-core" capture --mode "${MODE}" --clipboard-format "${FMT}")"
 
 if echo "${JSON_OUT}" | grep -q '"error"'; then
-  exit 0
+  exit 1
 fi
 
 SAVED="$(python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); e=d["extraction"]; print(f"{e[\"mode\"]} | 省 {e[\"savedVisionTokens\"]} tok")' <<< "${JSON_OUT}" 2>/dev/null || echo "已复制")"

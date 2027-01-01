@@ -18,7 +18,7 @@ enum RouteAction: String, CaseIterable {
         case .antigravity: return "Antigravity"
         case .codex: return "Codex"
         case .claude: return "Claude"
-        case .chrome: return "Chrome"
+        case .chrome: return "Google 搜索"
         case .obsidian: return "收藏夹"
         case .inbox: return "暂存箱"
         case .clipboard: return "剪贴板"
@@ -30,11 +30,11 @@ enum RouteAction: String, CaseIterable {
     var intentTag: String {
         switch self {
         case .antigravity, .codex, .claude: return "新对话直发"
-        case .chrome: return "OCR 搜索"
+        case .chrome: return "发送 OCR 文本到 Google"
         case .obsidian: return "长期保存"
         case .inbox: return "暂存后打包"
         case .clipboard: return "仅复制"
-        case .textOnly: return "0 视觉 Token"
+        case .textOnly: return "仅发送文字"
         case .hdImage: return "保留原画质"
         }
     }
@@ -72,7 +72,7 @@ enum UserMemory {
                act.isDockItem {
                 return act
             }
-            return .antigravity
+            return .clipboard
         }
         set {
             if newValue.isDockItem {
@@ -138,8 +138,8 @@ enum AppRegistry {
         ),
         .codex: Spec(
             name: "Codex",
-            bundleIDs: ["com.openai.codex", "local.codex.green-bubble"],
-            candidatePaths: ["/Applications/Codex.app", "/Applications/Codex Green Bubble.app"],
+            bundleIDs: ["com.openai.codex"],
+            candidatePaths: ["/Applications/Codex.app"],
             fallbackSymbol: "bubble.left.and.text.bubble.right",
             allowsAutoSend: true,
             allowsNewChatShortcut: true
@@ -170,7 +170,8 @@ enum AppRegistry {
             name: spec.name,
             url: url,
             bundleIdentifier: bundleID,
-            allowsAutoSend: spec.allowsAutoSend,
+            allowsAutoSend: spec.allowsAutoSend
+                && AutoSendPolicy.isUserApproved(for: action.rawValue),
             allowsNewChatShortcut: spec.allowsNewChatShortcut
         )
     }

@@ -160,6 +160,43 @@ expect(
     !AutoSendPolicy.shouldPressReturn(targetAllowsAutoSend: false, hasNewChatEvidence: true, pasteVerified: true),
     "targets without auto-send permission stop after paste"
 )
+let approvalDefaults = UserDefaults(suiteName: "pinpill-approval-tests-\(ProcessInfo.processInfo.processIdentifier)")!
+approvalDefaults.removePersistentDomain(forName: "pinpill-approval-tests-\(ProcessInfo.processInfo.processIdentifier)")
+expect(
+    !AutoSendPolicy.isUserApproved(for: "codex", defaults: approvalDefaults),
+    "auto-send is disabled by default for every target"
+)
+AutoSendPolicy.setUserApproved(true, for: "codex", defaults: approvalDefaults)
+expect(
+    AutoSendPolicy.isUserApproved(for: "codex", defaults: approvalDefaults),
+    "auto-send approval is stored per target"
+)
+approvalDefaults.removePersistentDomain(forName: "pinpill-approval-tests-\(ProcessInfo.processInfo.processIdentifier)")
+let pasteExpectation = "PinPill synthetic paste verification payload with unique ending"
+expect(
+    PasteVerification.isExpectedPaste(
+        before: "",
+        after: pasteExpectation,
+        expected: pasteExpectation
+    ),
+    "paste verification accepts the expected pasted content"
+)
+expect(
+    !PasteVerification.isExpectedPaste(
+        before: pasteExpectation,
+        after: pasteExpectation,
+        expected: pasteExpectation
+    ),
+    "paste verification rejects unchanged input"
+)
+expect(
+    !PasteVerification.isExpectedPaste(
+        before: "old",
+        after: "unrelated text",
+        expected: pasteExpectation
+    ),
+    "paste verification rejects unrelated text"
+)
 
 // Theme: action, enabled and danger roles stay legible and semantically separate
 expect(
@@ -238,6 +275,19 @@ expect(VaultStore.saveSlice(original) != nil, "local vault writes markdown slice
 let savedMarkdown = VaultStore.rootDir.appendingPathComponent("\(original.id).md")
 let savedPermissions = (try? FileManager.default.attributesOfItem(atPath: savedMarkdown.path)[.posixPermissions] as? NSNumber)?.intValue
 expect(savedPermissions == 0o600, "saved slice is written with owner-only permissions")
+try Data("corrupt-inbox".utf8).write(to: InboxStore.indexFile)
+expect(
+    InboxStore.loadWithStatus().warning != nil,
+    "corrupt inbox index exposes a visible warning"
+)
+expect(
+    InboxStore.add(original) == nil,
+    "corrupt inbox refuses new writes"
+)
+expect(
+    (try? String(contentsOf: InboxStore.indexFile, encoding: .utf8)) == "corrupt-inbox",
+    "corrupt inbox original bytes are preserved"
+)
 expect(InboxStore.clear(), "inbox clears isolated test data")
 try? FileManager.default.removeItem(at: localDataRoot)
 
@@ -292,6 +342,19 @@ thumbnailBundle.extraction.thumbnailPath = thumbnailURL.path
 _ = CacheStore.append(thumbnailBundle)
 expect(CacheStore.remove(id: thumbnailBundle.id), "cache removes an item with a text thumbnail")
 expect(!FileManager.default.fileExists(atPath: thumbnailURL.path), "cache removes text thumbnails on eviction")
+let outsideURL = FileManager.default.temporaryDirectory
+    .appendingPathComponent("pinpill-outside-\(ProcessInfo.processInfo.processIdentifier).jpg")
+try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: outsideURL)
+var outsideBundle = original
+outsideBundle.id = "cap_outside_path"
+outsideBundle.extraction.thumbnailPath = outsideURL.path
+_ = CacheStore.save([outsideBundle])
+expect(CacheStore.remove(id: outsideBundle.id), "cache can remove an item with an unmanaged path")
+expect(
+    FileManager.default.fileExists(atPath: outsideURL.path),
+    "cache never deletes files outside its managed image directory"
+)
+try? FileManager.default.removeItem(at: outsideURL)
 let cachePermissions = (try? FileManager.default.attributesOfItem(atPath: CacheStore.indexFile.path)[.posixPermissions] as? NSNumber)?.intValue
 expect(cachePermissions == 0o600, "cache index is written with owner-only permissions")
 expect(CacheStore.clear(), "cache clear reports success")

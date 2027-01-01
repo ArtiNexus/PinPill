@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 import importlib.util
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -57,6 +59,59 @@ class McpToolValidationTests(unittest.TestCase):
         result = pinpill_mcp.handle_tool_call("not_a_tool", {})
         self.assertTrue(result["isError"])
         self.assertIn("Unknown tool", result["content"][0]["text"])
+
+    def test_image_path_outside_cache_is_never_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            outside = tmp_path / "outside-secret.txt"
+            outside.write_bytes(b"secret")
+            bundle = {
+                "id": "cap_demo",
+                "source": {"app": "Demo"},
+                "region": {},
+                "extraction": {
+                    "mode": "hybrid",
+                    "ocrText": "synthetic",
+                    "imagePath": str(outside),
+                    "imageFormat": "jpeg",
+                },
+            }
+            with mock.patch.dict(
+                os.environ,
+                {"PINPILL_CACHE_DIR": str(tmp_path / "cache")},
+                clear=False,
+            ):
+                content = pinpill_mcp.format_bundle_content(bundle, include_image=True)
+        self.assertEqual(len(content), 1)
+        self.assertNotIn("outside-secret.txt", content[0]["text"])
+
+    def test_cache_image_path_is_sanitized_to_basename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            images = tmp_path / "cache" / "images"
+            images.mkdir(parents=True)
+            image = images / "cap_demo.jpg"
+            image.write_bytes(b"image")
+            bundle = {
+                "id": "cap_demo",
+                "source": {"app": "Demo"},
+                "region": {"compactWidthPx": 100, "compactHeightPx": 50},
+                "extraction": {
+                    "mode": "hybrid",
+                    "ocrText": "synthetic",
+                    "imagePath": str(image),
+                    "imageFormat": "jpeg",
+                },
+            }
+            with mock.patch.dict(
+                os.environ,
+                {"PINPILL_CACHE_DIR": str(tmp_path / "cache")},
+                clear=False,
+            ):
+                content = pinpill_mcp.format_bundle_content(bundle, include_image=True)
+        self.assertEqual(len(content), 2)
+        self.assertIn("cap_demo.jpg", content[0]["text"])
+        self.assertNotIn(str(tmp_path), content[0]["text"])
 
 
 class McpProtocolTests(unittest.TestCase):

@@ -51,10 +51,6 @@ enum AutoSendOutcome {
 private struct FocusedTextState {
     let identity: CFHashCode
     let value: String
-
-    var hasText: Bool {
-        !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
 }
 
 private final class AutoSendController {
@@ -64,7 +60,11 @@ private final class AutoSendController {
         generation += 1
     }
 
-    func run(target: AppRuntimeTarget, completion: @escaping (AutoSendOutcome) -> Void) {
+    func run(
+        target: AppRuntimeTarget,
+        expectedPasteText: String,
+        completion: @escaping (AutoSendOutcome) -> Void
+    ) {
         generation += 1
         let token = generation
 
@@ -105,7 +105,7 @@ private final class AutoSendController {
                         hasNewChatEvidence = before.identity != after.identity
                             || (before.value != after.value && after.value.isEmpty)
                     } else {
-                        hasNewChatEvidence = before == nil || after != nil
+                        hasNewChatEvidence = false
                     }
 
                     self.sendKey(keyCode: 9, flags: .maskCommand) // ⌘V
@@ -117,7 +117,11 @@ private final class AutoSendController {
                         }
 
                         let focusedAfterPaste = self.focusedTextState()
-                        let pasteVerified = focusedAfterPaste?.hasText == true
+                        let pasteVerified = PasteVerification.isExpectedPaste(
+                            before: before?.value,
+                            after: focusedAfterPaste?.value,
+                            expected: expectedPasteText
+                        )
                         if AutoSendPolicy.shouldPressReturn(
                             targetAllowsAutoSend: target.allowsAutoSend,
                             hasNewChatEvidence: hasNewChatEvidence,
@@ -237,8 +241,16 @@ enum AutoSend {
         return AXIsProcessTrustedWithOptions(opts)
     }
 
-    static func run(target: AppRuntimeTarget, completion: @escaping (AutoSendOutcome) -> Void) {
-        controller.run(target: target, completion: completion)
+    static func run(
+        target: AppRuntimeTarget,
+        expectedPasteText: String,
+        completion: @escaping (AutoSendOutcome) -> Void
+    ) {
+        controller.run(
+            target: target,
+            expectedPasteText: expectedPasteText,
+            completion: completion
+        )
     }
 
     static func cancelPending() {

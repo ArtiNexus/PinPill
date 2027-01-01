@@ -4,6 +4,11 @@ import CoreGraphics
 // MARK: - Pipeline Utilities
 
 enum Pipeline {
+    struct ProcessResult {
+        let bundle: CaptureBundle
+        let cached: Bool
+    }
+
     static func readFrontmostContext() -> SourceInfo {
         let myPID = ProcessInfo.processInfo.processIdentifier
         var app = NSWorkspace.shared.frontmostApplication
@@ -96,10 +101,10 @@ enum Pipeline {
         }
         if let imgPath = b.extraction.imagePath {
             lines.append("")
-            lines.append("图像缓存: `\(imgPath)` (\(String(format: "%.1f", b.extraction.imageSizeKb)) KB, \(b.region.compactWidthPx)×\(b.region.compactHeightPx))")
+            lines.append("图像缓存: `\(URL(fileURLWithPath: imgPath).lastPathComponent)` (\(String(format: "%.1f", b.extraction.imageSizeKb)) KB, \(b.region.compactWidthPx)×\(b.region.compactHeightPx))")
         }
         if b.extraction.redactedCount > 0 {
-            lines.append("（已自动脱敏 \(b.extraction.redactedCount) 处疑似密钥）")
+            lines.append("（已自动脱敏 \(b.extraction.redactedCount) 处疑似密钥文字；图片未脱敏）")
         }
         return lines.joined(separator: "\n")
     }
@@ -108,7 +113,7 @@ enum Pipeline {
         pinCopyToClipboard(b, format: format)
     }
 
-    static func process(cgImage: CGImage, source: SourceInfo, scale: Double, mode: String, clipFormat: String) -> CaptureBundle {
+    static func process(cgImage: CGImage, source: SourceInfo, scale: Double, mode: String, clipFormat: String) -> ProcessResult {
         let now = Date()
         let iso = ISO8601DateFormatter().string(from: now)
         let fmt = DateFormatter()
@@ -181,7 +186,7 @@ enum Pipeline {
         )
         bundle.copiedToClipboard = copyToClipboard(bundle, format: clipFormat)
         bundle.clipboardFormat = clipFormat
-        CacheStore.append(bundle)
-        return bundle
+        let cached = CacheStore.append(bundle)
+        return ProcessResult(bundle: bundle, cached: cached)
     }
 }

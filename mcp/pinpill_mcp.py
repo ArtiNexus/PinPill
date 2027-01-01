@@ -18,6 +18,25 @@ CORE_BIN = str(ROOT_DIR / "bin" / "pinpill-core")
 PROTOCOL_VERSION = "2024-11-05"
 
 
+def cache_images_dir() -> Path:
+    override = os.environ.get("PINPILL_CACHE_DIR", "").strip()
+    root = Path(override).expanduser() if override else Path.home() / ".cache" / "pinpill"
+    return (root / "images").resolve()
+
+
+def safe_cache_image_path(raw_path: Any) -> Optional[Path]:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return None
+    try:
+        candidate = Path(raw_path).expanduser().resolve(strict=True)
+    except OSError:
+        return None
+    root = cache_images_dir()
+    if not candidate.is_relative_to(root) or not candidate.is_file():
+        return None
+    return candidate
+
+
 def run_core(args: List[str]) -> Dict[str, Any]:
     try:
         proc = subprocess.run(
@@ -54,19 +73,19 @@ def format_bundle_content(bundle: Dict[str, Any], include_image: bool) -> List[D
         + f"\n- 视觉 Token 估算: `{ext.get('estimatedVisionTokens')}` (原始 `{ext.get('rawEstimatedVisionTokens')}`, 已节省 `{ext.get('savedVisionTokens')}`)"
     )
     if ext.get("redactedCount", 0) > 0:
-        summary += f"\n- 隐私脱敏: 已自动遮蔽 `{ext['redactedCount']}` 处疑似密钥"
+        summary += f"\n- 隐私脱敏: 已自动遮蔽 `{ext['redactedCount']}` 处疑似密钥文字（图片未脱敏）"
 
     ocr_text = ext.get("ocrText", "")
     if ocr_text:
         summary += f"\n\n### 提取文字 (本地 Vision OCR)\n```text\n{ocr_text}\n```"
 
-    img_path = ext.get("imagePath")
+    img_path = safe_cache_image_path(ext.get("imagePath"))
     if img_path:
-        summary += f"\n\n图像缓存路径: `{img_path}` ({ext.get('imageSizeKb')} KB, {reg.get('compactWidthPx')}x{reg.get('compactHeightPx')})"
+        summary += f"\n\n图像缓存文件: `{img_path.name}` ({ext.get('imageSizeKb')} KB, {reg.get('compactWidthPx')}x{reg.get('compactHeightPx')})"
 
     content: List[Dict[str, Any]] = [{"type": "text", "text": summary}]
 
-    if include_image and img_path and os.path.exists(img_path):
+    if include_image and img_path:
         with open(img_path, "rb") as f:
             b64 = base64.b64encode(f.read()).decode("ascii")
         mime = "image/jpeg" if ext.get("imageFormat") == "jpeg" else "image/png"

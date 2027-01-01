@@ -79,12 +79,52 @@ enum CapturePolicy {
 }
 
 enum AutoSendPolicy {
+    private static let approvalPrefix = "pinpill.autoSendApproved."
+
     static func shouldPressReturn(
         targetAllowsAutoSend: Bool,
         hasNewChatEvidence: Bool,
         pasteVerified: Bool
     ) -> Bool {
         targetAllowsAutoSend && hasNewChatEvidence && pasteVerified
+    }
+
+    static func isUserApproved(for actionRawValue: String, defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: approvalPrefix + actionRawValue)
+    }
+
+    static func setUserApproved(
+        _ approved: Bool,
+        for actionRawValue: String,
+        defaults: UserDefaults = .standard
+    ) {
+        defaults.set(approved, forKey: approvalPrefix + actionRawValue)
+    }
+}
+
+enum PasteVerification {
+    private static func compact(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .filter { !$0.isWhitespace }
+    }
+
+    static func isExpectedPaste(before: String?, after: String?, expected: String) -> Bool {
+        guard let after, after != (before ?? "") else { return false }
+        let expected = expected.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !expected.isEmpty else { return true }
+
+        let normalizedAfter = after.replacingOccurrences(of: "\r\n", with: "\n")
+        if normalizedAfter.contains(expected) { return true }
+
+        let compactAfter = compact(after)
+        if expected.count > 24 {
+            let head = String(expected.prefix(24))
+            let tail = String(expected.suffix(24))
+            return compactAfter.contains(compact(head))
+                || compactAfter.contains(compact(tail))
+        }
+        return compactAfter.contains(compact(expected))
     }
 }
 
@@ -190,6 +230,10 @@ enum CacheStore {
     private static func removeVisualFiles(for bundle: CaptureBundle) {
         let paths = Set([bundle.extraction.imagePath, bundle.extraction.thumbnailPath].compactMap { $0 })
         for path in paths {
+            guard isManagedVisualPath(path) else {
+                CoreLog.storage.error("cache_remove_refused_unmanaged_path path=\(path, privacy: .public)")
+                continue
+            }
             if FileManager.default.fileExists(atPath: path) {
                 do {
                     try FileManager.default.removeItem(atPath: path)
@@ -200,6 +244,12 @@ enum CacheStore {
                 }
             }
         }
+    }
+
+    static func isManagedVisualPath(_ path: String) -> Bool {
+        let candidate = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
+        let root = imagesDir.standardizedFileURL.resolvingSymlinksInPath()
+        return candidate.path.hasPrefix(root.path + "/")
     }
 
     @discardableResult
@@ -506,10 +556,10 @@ func pinFormatClipboardMarkdown(_ bundle: CaptureBundle) -> String {
     }
     if let imagePath = bundle.extraction.imagePath {
         parts.append("")
-        parts.append("图像缓存: `\(imagePath)` (\(String(format: "%.1f", bundle.extraction.imageSizeKb)) KB, \(bundle.region.compactWidthPx)×\(bundle.region.compactHeightPx))")
+        parts.append("图像缓存: `\(URL(fileURLWithPath: imagePath).lastPathComponent)` (\(String(format: "%.1f", bundle.extraction.imageSizeKb)) KB, \(bundle.region.compactWidthPx)×\(bundle.region.compactHeightPx))")
     }
     if bundle.extraction.redactedCount > 0 {
-        parts.append("安全脱敏: 已自动遮蔽 \(bundle.extraction.redactedCount) 处疑似密钥/Token")
+        parts.append("安全脱敏: 已自动遮蔽 \(bundle.extraction.redactedCount) 处疑似密钥/Token 文字（图片未脱敏）")
     }
     return parts.joined(separator: "\n")
 }

@@ -97,8 +97,11 @@ case "list":
     printJSON(items)
 
 case "clear":
-    CacheStore.clear()
-    printJSON(["status": "cleared"])
+    if CacheStore.clear() {
+        printJSON(["status": "cleared"])
+    } else {
+        failJSON("cache_clear_failed")
+    }
 
 case "copy":
     let fmt = argValue(args, flag: "--format") ?? "markdown"
@@ -238,7 +241,9 @@ case "capture":
         bundle.clipboardFormat = clipFormat
     }
 
-    CacheStore.append(bundle)
+    guard CacheStore.append(bundle) else {
+        failJSON("cache_write_failed")
+    }
     printJSON(bundle)
 
 default:

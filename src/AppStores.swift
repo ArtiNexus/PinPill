@@ -98,14 +98,29 @@ enum InboxStore {
     }()
     static let indexFile: URL = rootDir.appendingPathComponent("inbox.json")
 
+    struct LoadResult {
+        let items: [CaptureBundle]
+        let warning: String?
+    }
+
     static func load() -> [CaptureBundle] {
-        guard FileManager.default.fileExists(atPath: indexFile.path) else { return [] }
+        loadWithStatus().items
+    }
+
+    static func loadWithStatus() -> LoadResult {
+        guard FileManager.default.fileExists(atPath: indexFile.path) else {
+            return LoadResult(items: [], warning: nil)
+        }
         do {
             let data = try Data(contentsOf: indexFile)
-            return try JSONDecoder().decode([CaptureBundle].self, from: data)
+            let items = try JSONDecoder().decode([CaptureBundle].self, from: data)
+            return LoadResult(items: items, warning: nil)
         } catch {
             CoreLog.storage.error("inbox_load_failed error=\(error.localizedDescription, privacy: .public)")
-            return []
+            return LoadResult(
+                items: [],
+                warning: "暂存箱索引损坏，原文件已保留，请恢复或备份后重试"
+            )
         }
     }
 
@@ -125,6 +140,11 @@ enum InboxStore {
     }
 
     static func add(_ bundle: CaptureBundle) -> Int? {
+        let loadResult = loadWithStatus()
+        guard loadResult.warning == nil else {
+            CoreLog.storage.error("inbox_append_refused reason=corrupt_index")
+            return nil
+        }
         var b = bundle
         let sourceImagePath = bundle.extraction.imagePath ?? bundle.extraction.thumbnailPath
         if let srcPath = sourceImagePath, FileManager.default.fileExists(atPath: srcPath) {
@@ -146,11 +166,12 @@ enum InboxStore {
                 return nil
             }
         }
-        var items = load()
+        var items = loadResult.items
         items.append(b)
         guard save(items) else {
+            let managedRoot = rootDir.standardizedFileURL.path + "/"
             for imagePath in [b.extraction.imagePath, b.extraction.thumbnailPath].compactMap({ $0 })
-                where imagePath.hasPrefix(rootDir.path) {
+                where URL(fileURLWithPath: imagePath).standardizedFileURL.path.hasPrefix(managedRoot) {
                 try? FileManager.default.removeItem(atPath: imagePath)
             }
             return nil

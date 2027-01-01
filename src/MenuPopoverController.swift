@@ -1240,7 +1240,7 @@ final class MenuPopoverController: NSViewController {
         axLbl.textColor = ink
         axLbl.frame = NSRect(x: 56, y: 15, width: 92, height: 18)
         permCard.addSubview(axLbl)
-        let axSub = NSTextField(labelWithString: "必须开启才能使用")
+        let axSub = NSTextField(labelWithString: "自动发送需要，手动复制不需要")
         axSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
         axSub.textColor = mutedInk
         axSub.frame = NSRect(x: 152, y: 17, width: permSubW, height: 15)
@@ -1829,7 +1829,8 @@ final class MenuPopoverController: NSViewController {
 
     private func rebuildInboxGrid() {
         inboxGrid.subviews.forEach { $0.removeFromSuperview() }
-        let items = InboxStore.load()
+        let loadResult = InboxStore.loadWithStatus()
+        let items = loadResult.items
         let cardWidth = panelW - 36
         if items.isEmpty {
             let emptyH: CGFloat = 80
@@ -1842,6 +1843,7 @@ final class MenuPopoverController: NSViewController {
             inboxGrid.layer?.backgroundColor = NSColor.clear.cgColor
             inboxGrid.layer?.borderWidth = 0
             inboxEmptyLabel.isHidden = false
+            inboxEmptyLabel.stringValue = loadResult.warning ?? "暂存箱是空的"
             inboxEmptyLabel.frame = NSRect(x: 0, y: (emptyH - 20) / 2, width: cardWidth, height: 20)
             inboxGrid.addSubview(inboxEmptyLabel)
             inboxPackBtn.isHidden = true
@@ -1852,6 +1854,7 @@ final class MenuPopoverController: NSViewController {
         }
         inboxPackBtn.isHidden = false
         clearInboxBtn.isHidden = false
+        inboxEmptyLabel.stringValue = "暂存箱是空的"
         inboxPackBtn.isEnabled = true
         clearInboxBtn.isEnabled = true
         let gridWidth = CGFloat(GridMetrics.columns) * GridMetrics.cellWidth
@@ -1907,17 +1910,20 @@ final class MenuPopoverController: NSViewController {
 
     private func rebuildAllInboxList() {
         allInboxDoc.subviews.forEach { $0.removeFromSuperview() }
-        let items = InboxStore.load()
+        let loadResult = InboxStore.loadWithStatus()
+        let items = loadResult.items
         let width = max(1, allInboxCard.bounds.width - 10)
         guard !items.isEmpty else {
             allInboxScroll.isHidden = true
             allInboxEmptyLabel.isHidden = false
+            allInboxEmptyLabel.stringValue = loadResult.warning ?? "暂存箱是空的"
             allInboxDoc.frame = NSRect(x: 0, y: 0, width: width, height: 1)
             allInboxScroll.refreshSlimIndicator()
             return
         }
         allInboxScroll.isHidden = false
         allInboxEmptyLabel.isHidden = true
+        allInboxEmptyLabel.stringValue = "暂存箱是空的"
         let rowH: CGFloat = rowPitch
         let contentH = max(CGFloat(items.count) * rowH, allInboxCard.bounds.height)
         allInboxDoc.frame = NSRect(x: 0, y: 0, width: width, height: contentH)

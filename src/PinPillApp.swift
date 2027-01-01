@@ -184,6 +184,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func exportInbox() {
+        let loadResult = InboxStore.loadWithStatus()
+        if let warning = loadResult.warning {
+            if let s = NSScreen.main { ToastHUD.show(warning, on: s) }
+            return
+        }
+        guard !loadResult.items.isEmpty else {
+            if let s = NSScreen.main { ToastHUD.show("暂存箱为空", on: s) }
+            return
+        }
         let md = InboxStore.exportBatchMarkdown()
         guard !md.isEmpty else {
             if let s = NSScreen.main { ToastHUD.show("暂存箱为空", on: s) }
@@ -191,8 +200,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(md, forType: .string)
-        let count = InboxStore.load().count
+        guard pb.setString(md, forType: .string) else {
+            if let s = NSScreen.main { ToastHUD.show("打包失败 · 详情见日志", on: s) }
+            return
+        }
+        let count = loadResult.items.count
         if let s = NSScreen.main {
             ToastHUD.show("已打包 \(count) 条到剪贴板", on: s)
         }
@@ -203,7 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let s = NSScreen.main { ToastHUD.show("暂无最近截图", on: s) }
             return
         }
-        _ = Pipeline.copyToClipboard(latest, format: format)
+        let copied = Pipeline.copyToClipboard(latest, format: format)
         let formatName: String
         switch format.lowercased() {
         case "markdown": formatName = "Markdown"
@@ -212,15 +224,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: formatName = format
         }
         if let s = NSScreen.main {
-            ToastHUD.show("已复制为\(formatName)", on: s)
+            ToastHUD.show(copied ? "已复制为\(formatName)" : "复制失败 · 详情见日志", on: s)
         }
     }
 
     private func copyRecent(_ bundle: CaptureBundle) {
         let hasVisual = bundle.extraction.imagePath != nil || bundle.extraction.thumbnailPath != nil
-        _ = Pipeline.copyToClipboard(bundle, format: hasVisual ? "image" : "text")
+        let copied = Pipeline.copyToClipboard(bundle, format: hasVisual ? "image" : "text")
         if let screen = NSScreen.main {
-            ToastHUD.show(hasVisual ? "已复制该条截图" : "已复制该条文字", on: screen)
+            ToastHUD.show(
+                copied
+                    ? (hasVisual ? "已复制该条截图" : "已复制该条文字")
+                    : "复制失败 · 详情见日志",
+                on: screen
+            )
         }
     }
 
@@ -297,13 +314,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
 
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let bundle = Pipeline.process(
+                    let result = Pipeline.process(
                         cgImage: cropped, source: source,
                         scale: Double(screen.backingScaleFactor),
                         mode: mode, clipFormat: clipFmt
                     )
                     DispatchQueue.main.async {
-                        self?.dispatchRouteAction(action, bundle: bundle, userPrompt: userPrompt, screen: screen)
+                        self?.dispatchRouteAction(
+                            action,
+                            bundle: result.bundle,
+                            userPrompt: userPrompt,
+                            screen: screen,
+                            cacheSaved: result.cached
+                        )
                     }
                 }
             },
@@ -326,26 +349,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showCaptureToast(
+        title: String,
+        bundle: CaptureBundle,
+        accent: NSColor,
+        screen: NSScreen,
+        cacheSaved: Bool = true
+    ) {
+        ToastHUD.showResult(
+            title: cacheSaved ? title : "\(title) · 最近记录未保存",
+            confidence: bundle.extraction.ocrConfidence,
+            savedTokens: bundle.extraction.savedVisionTokens,
+            redacted: bundle.extraction.redactedCount,
+            accent: accent,
+            on: screen
+        )
+    }
+
     private func launchAndAutoSend(
         target: AppRuntimeTarget,
         bundle: CaptureBundle,
         accent: NSColor,
         screen: NSScreen,
         clipboardSnapshot: PasteboardSnapshot,
-        expectedPasteboardChangeCount: Int
+        expectedPasteboardChangeCount: Int,
+        expectedPasteText: String,
+        cacheSaved: Bool
     ) {
         let cfg = NSWorkspace.OpenConfiguration()
         cfg.activates = true
         NSWorkspace.shared.openApplication(at: target.url, configuration: cfg) { _, error in
             DispatchQueue.main.async {
                 if let error {
-                    ToastHUD.showResult(
+                    self.showCaptureToast(
                         title: "无法打开 \(target.name) · 内容仍在剪贴板",
-                        confidence: bundle.extraction.ocrConfidence,
-                        savedTokens: bundle.extraction.savedVisionTokens,
-                        redacted: bundle.extraction.redactedCount,
+                        bundle: bundle,
                         accent: accent,
-                        on: screen
+                        screen: screen,
+                        cacheSaved: cacheSaved
                     )
                     lpLog("auto_send launch failed app=\(target.name) error=\(error.localizedDescription)")
                     return
@@ -353,18 +394,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
                 guard AutoSend.hasAccessibility() else {
                     _ = AutoSend.promptAccessibilityIfNeeded()
-                    ToastHUD.showResult(
+                    self.showCaptureToast(
                         title: "已打开 \(target.name) · 请手动粘贴发送",
-                        confidence: bundle.extraction.ocrConfidence,
-                        savedTokens: bundle.extraction.savedVisionTokens,
-                        redacted: bundle.extraction.redactedCount,
+                        bundle: bundle,
                         accent: accent,
-                        on: screen
+                        screen: screen,
+                        cacheSaved: cacheSaved
                     )
                     return
                 }
 
-                AutoSend.run(target: target) { outcome in
+                AutoSend.run(target: target, expectedPasteText: expectedPasteText) { outcome in
                     switch outcome {
                     case .sent:
                         let restored = clipboardSnapshot.restoreIfUnchanged(
@@ -373,31 +413,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         if !restored {
                             lpLog("auto_send clipboard_restore skipped app=\(target.name) reason=clipboard_changed_by_user")
                         }
-                        ToastHUD.showResult(
+                        self.showCaptureToast(
                             title: "已发送到 \(target.name)",
-                            confidence: bundle.extraction.ocrConfidence,
-                            savedTokens: bundle.extraction.savedVisionTokens,
-                            redacted: bundle.extraction.redactedCount,
+                            bundle: bundle,
                             accent: accent,
-                            on: screen
+                            screen: screen,
+                            cacheSaved: cacheSaved
                         )
                     case .pastedNeedsReview:
-                        ToastHUD.showResult(
+                        self.showCaptureToast(
                             title: "已粘贴到 \(target.name) · 请核对后发送",
-                            confidence: bundle.extraction.ocrConfidence,
-                            savedTokens: bundle.extraction.savedVisionTokens,
-                            redacted: bundle.extraction.redactedCount,
+                            bundle: bundle,
                             accent: accent,
-                            on: screen
+                            screen: screen,
+                            cacheSaved: cacheSaved
                         )
                     case .targetNotReady:
-                        ToastHUD.showResult(
+                        self.showCaptureToast(
                             title: "已打开 \(target.name) · 请手动粘贴发送",
-                            confidence: bundle.extraction.ocrConfidence,
-                            savedTokens: bundle.extraction.savedVisionTokens,
-                            redacted: bundle.extraction.redactedCount,
+                            bundle: bundle,
                             accent: accent,
-                            on: screen
+                            screen: screen,
+                            cacheSaved: cacheSaved
                         )
                     case .cancelled:
                         break
@@ -407,12 +444,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func dispatchRouteAction(_ action: RouteAction, bundle: CaptureBundle, userPrompt: String?, screen: NSScreen) {
+    private func dispatchRouteAction(
+        _ action: RouteAction,
+        bundle: CaptureBundle,
+        userPrompt: String?,
+        screen: NSScreen,
+        cacheSaved: Bool
+    ) {
         var bundle = bundle
         bundle.destination = action.rawValue
         _ = CacheStore.updateDestination(id: bundle.id, destination: action.rawValue)
         popoverVC.dataDidChange()
         let accent = action.ringColor
+        func show(_ title: String) {
+            showCaptureToast(
+                title: title,
+                bundle: bundle,
+                accent: accent,
+                screen: screen,
+                cacheSaved: cacheSaved
+            )
+        }
+
         switch action {
         case .antigravity:
             let clipboardSnapshot = PasteboardSnapshot.capture()
@@ -422,35 +475,73 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let msg = trimmed.isEmpty
                 ? "请读取 PinPill 刚划选的隔离上下文 `\(bundle.id)` 并解读（调用 pinpill.get_latest_capture）。"
                 : "\(trimmed)\n\n（请结合 PinPill 刚划选的隔离上下文 `\(bundle.id)`，调用 pinpill.get_latest_capture）"
-            pb.setString(msg, forType: .string)
-            let changeCount = pb.changeCount
-            guard let target = AppRegistry.runtimeTarget(for: .antigravity) else {
-                ToastHUD.showResult(title: "未找到 Antigravity · 已复制到剪贴板", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+            guard pb.setString(msg, forType: .string) else {
+                show("复制到剪贴板失败 · 详情见日志")
                 return
             }
-            launchAndAutoSend(target: target, bundle: bundle, accent: accent, screen: screen, clipboardSnapshot: clipboardSnapshot, expectedPasteboardChangeCount: changeCount)
+            let changeCount = pb.changeCount
+            guard let target = AppRegistry.runtimeTarget(for: .antigravity) else {
+                show("未找到 Antigravity · 已复制到剪贴板")
+                return
+            }
+            launchAndAutoSend(
+                target: target,
+                bundle: bundle,
+                accent: accent,
+                screen: screen,
+                clipboardSnapshot: clipboardSnapshot,
+                expectedPasteboardChangeCount: changeCount,
+                expectedPasteText: msg,
+                cacheSaved: cacheSaved
+            )
         case .codex:
             let clipboardSnapshot = PasteboardSnapshot.capture()
             let pb = NSPasteboard.general
             pb.clearContents()
-            pb.setString(Pipeline.formatMarkdown(bundle, userPrompt: userPrompt), forType: .string)
-            let changeCount = pb.changeCount
-            guard let target = AppRegistry.runtimeTarget(for: .codex) else {
-                ToastHUD.showResult(title: "未找到 Codex · 已复制到剪贴板", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+            let msg = Pipeline.formatMarkdown(bundle, userPrompt: userPrompt)
+            guard pb.setString(msg, forType: .string) else {
+                show("复制到剪贴板失败 · 详情见日志")
                 return
             }
-            launchAndAutoSend(target: target, bundle: bundle, accent: accent, screen: screen, clipboardSnapshot: clipboardSnapshot, expectedPasteboardChangeCount: changeCount)
+            let changeCount = pb.changeCount
+            guard let target = AppRegistry.runtimeTarget(for: .codex) else {
+                show("未找到 Codex · 已复制到剪贴板")
+                return
+            }
+            launchAndAutoSend(
+                target: target,
+                bundle: bundle,
+                accent: accent,
+                screen: screen,
+                clipboardSnapshot: clipboardSnapshot,
+                expectedPasteboardChangeCount: changeCount,
+                expectedPasteText: msg,
+                cacheSaved: cacheSaved
+            )
         case .claude:
             let clipboardSnapshot = PasteboardSnapshot.capture()
             let pb = NSPasteboard.general
             pb.clearContents()
-            pb.setString(Pipeline.formatMarkdown(bundle, userPrompt: userPrompt), forType: .string)
-            let changeCount = pb.changeCount
-            guard let target = AppRegistry.runtimeTarget(for: .claude) else {
-                ToastHUD.showResult(title: "未找到 Claude · 已复制到剪贴板", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+            let msg = Pipeline.formatMarkdown(bundle, userPrompt: userPrompt)
+            guard pb.setString(msg, forType: .string) else {
+                show("复制到剪贴板失败 · 详情见日志")
                 return
             }
-            launchAndAutoSend(target: target, bundle: bundle, accent: accent, screen: screen, clipboardSnapshot: clipboardSnapshot, expectedPasteboardChangeCount: changeCount)
+            let changeCount = pb.changeCount
+            guard let target = AppRegistry.runtimeTarget(for: .claude) else {
+                show("未找到 Claude · 已复制到剪贴板")
+                return
+            }
+            launchAndAutoSend(
+                target: target,
+                bundle: bundle,
+                accent: accent,
+                screen: screen,
+                clipboardSnapshot: clipboardSnapshot,
+                expectedPasteboardChangeCount: changeCount,
+                expectedPasteText: msg,
+                cacheSaved: cacheSaved
+            )
         case .chrome:
             let q = bundle.extraction.ocrText.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
             if !q.isEmpty, let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
@@ -460,30 +551,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     NSWorkspace.shared.open(url)
                 }
-                ToastHUD.showResult(title: "已在 Chrome 搜索", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+                show("已在 Google 搜索")
             } else {
-                ToastHUD.showResult(title: "未识别到文字 · 已复制原图", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+                let copied = Pipeline.copyToClipboard(bundle, format: "image")
+                show(copied ? "未识别到文字 · 已复制原图" : "未识别到文字 · 复制失败")
             }
         case .obsidian:
             if VaultStore.saveSlice(bundle) != nil {
                 popoverVC.dataDidChange()
-                ToastHUD.showResult(title: "已保存到收藏夹", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+                show("已保存到收藏夹")
             } else {
-                ToastHUD.showResult(title: "收藏失败 · 详情见日志", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+                show("收藏失败 · 详情见日志")
             }
         case .inbox:
             if let total = InboxStore.add(bundle) {
                 popoverVC.dataDidChange()
-                ToastHUD.showResult(title: "已存入暂存箱 · 共 \(total) 条", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+                show("已存入暂存箱 · 共 \(total) 条")
             } else {
-                ToastHUD.showResult(title: "存入暂存箱失败 · 详情见日志", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+                show("存入暂存箱失败 · 详情见日志")
             }
         case .clipboard:
-            ToastHUD.showResult(title: "已复制到剪贴板", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+            show(bundle.copiedToClipboard ? "已复制到剪贴板" : "复制到剪贴板失败 · 详情见日志")
         case .textOnly:
-            ToastHUD.showResult(title: "纯文字 OCR · 0 视觉 Token", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+            show(bundle.copiedToClipboard ? "纯文字模式 · 不发送图片（本地保留缩略图）" : "纯文字已提取 · 复制失败")
         case .hdImage:
-            ToastHUD.showResult(title: "高清图文包已就绪", confidence: bundle.extraction.ocrConfidence, savedTokens: bundle.extraction.savedVisionTokens, redacted: bundle.extraction.redactedCount, accent: accent, on: screen)
+            show(bundle.copiedToClipboard ? "高清图文包已就绪" : "高清图文包已生成 · 复制失败")
         }
     }
 
