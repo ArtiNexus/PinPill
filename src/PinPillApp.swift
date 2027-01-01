@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "copyImg": self.hideMenuPanel(); self.recopy("image")
             case "exportInbox": self.hideMenuPanel(); self.exportInbox()
             case "openInbox": self.hideMenuPanel(); NSWorkspace.shared.open(InboxStore.rootDir)
+            case "openInboxAssets": self.hideMenuPanel(); NSWorkspace.shared.open(InboxStore.imagesDir)
             case "clearInbox":
                 let cleared = InboxStore.clear()
                 self.popoverVC.dataDidChange()

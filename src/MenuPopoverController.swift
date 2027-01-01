@@ -430,12 +430,16 @@ final class PanelHoverRow: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        wantsLayer = true
-        layer?.backgroundColor = hoverColor.cgColor
+        setHoverState(true)
     }
 
     override func mouseExited(with event: NSEvent) {
-        layer?.backgroundColor = baseColor.cgColor
+        setHoverState(false)
+    }
+
+    func setHoverState(_ hovered: Bool) {
+        wantsLayer = true
+        layer?.backgroundColor = (hovered ? hoverColor : baseColor).cgColor
     }
 
     func enableAccessibility(label: String, help: String? = nil, onPress: @escaping () -> Void) {
@@ -615,6 +619,38 @@ final class SlimScrollView: NSScrollView {
     override func reflectScrolledClipView(_ cView: NSClipView) {
         super.reflectScrolledClipView(cView)
         refreshSlimIndicator()
+        refreshRowHoverState()
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        super.scrollWheel(with: event)
+        refreshSlimIndicator()
+        refreshRowHoverState()
+    }
+
+    private func refreshRowHoverState() {
+        guard let documentView else { return }
+        let rows = documentView.subviews.compactMap { $0 as? PanelHoverRow }
+        guard !rows.isEmpty else { return }
+        guard let window = window, window.isVisible else {
+            rows.forEach { $0.setHoverState(false) }
+            return
+        }
+        let screenPoint = window.mouseLocationOutsideOfEventStream
+        let clipPoint = contentView.convert(screenPoint, from: nil)
+        guard contentView.bounds.contains(clipPoint) else {
+            rows.forEach { $0.setHoverState(false) }
+            return
+        }
+        let documentPoint = documentView.convert(screenPoint, from: nil)
+        var hoveredRow: PanelHoverRow?
+        for row in rows where !row.isHidden && row.frame.contains(documentPoint) {
+            hoveredRow = row
+            break
+        }
+        for row in rows {
+            row.setHoverState(row === hoveredRow)
+        }
     }
 
     func refreshSlimIndicator() {
@@ -1760,7 +1796,7 @@ final class MenuPopoverController: NSViewController {
             y: ih - 34,
             size: 26,
             symbolSize: 13,
-            action: #selector(tapOpenInboxFolder)
+            action: #selector(tapOpenInboxAssets)
         )
         inboxView.addSubview(inboxFolderBtn)
 
@@ -3096,6 +3132,7 @@ final class MenuPopoverController: NSViewController {
     @objc private func tapCapture() { onAction?("capture") }
     @objc private func tapOpenCacheFolder() { onAction?("openCache") }
     @objc private func tapOpenInboxFolder() { onAction?("openInbox") }
+    @objc private func tapOpenInboxAssets() { onAction?("openInboxAssets") }
     @objc private func tapOpenLog() { onAction?("openLog") }
     @objc private func tapOpenInbox() { onAction?("openInbox") }
     @objc private func tapExportInbox() { onAction?("exportInbox") }
