@@ -318,4 +318,32 @@ enum VaultStore {
             return nil
         }
     }
+
+    @discardableResult
+    static func clear() -> Bool {
+        let fileManager = FileManager.default
+        do {
+            let files = try fileManager.contentsOfDirectory(
+                at: rootDir,
+                includingPropertiesForKeys: nil
+            )
+            var ok = true
+            for file in files {
+                do {
+                    try fileManager.removeItem(at: file)
+                } catch {
+                    ok = false
+                    CoreLog.storage.error(
+                        "vault_clear_file_failed file=\(file.lastPathComponent, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
+                    )
+                }
+            }
+            return ok
+        } catch {
+            CoreLog.storage.error(
+                "vault_clear_list_failed error=\(error.localizedDescription, privacy: .public)"
+            )
+            return false
+        }
+    }
 }

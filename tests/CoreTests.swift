@@ -360,6 +360,13 @@ expect(VaultStore.saveSlice(original) != nil, "local vault writes markdown slice
 let savedMarkdown = VaultStore.rootDir.appendingPathComponent("\(original.id).md")
 let savedPermissions = (try? FileManager.default.attributesOfItem(atPath: savedMarkdown.path)[.posixPermissions] as? NSNumber)?.intValue
 expect(savedPermissions == 0o600, "saved slice is written with owner-only permissions")
+expect(!VaultStore.savedSlices().isEmpty, "saved slices are visible to the list UI")
+expect(VaultStore.clear(), "vault clear removes saved content")
+expect(VaultStore.savedSlices().isEmpty, "vault is empty after clear")
+expect(
+    !FileManager.default.fileExists(atPath: savedMarkdown.path),
+    "vault clear removes markdown slices"
+)
 try Data("corrupt-inbox".utf8).write(to: InboxStore.indexFile)
 expect(
     InboxStore.loadWithStatus().warning != nil,

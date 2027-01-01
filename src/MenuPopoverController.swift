@@ -1027,6 +1027,7 @@ final class MenuPopoverController: NSViewController {
     private let favoritesGrid = FlippedContentView()
     private let favoritesScroll = SlimScrollView()
     private let favoritesEmptyLabel = NSTextField(labelWithString: "收藏夹是空的")
+    private let clearFavoritesBtn = NSButton()
 
     private let allInboxScroll = SlimScrollView()
     private let allInboxDoc = FlippedContentView()
@@ -1752,6 +1753,17 @@ final class MenuPopoverController: NSViewController {
         inboxBack.autoresizingMask = [.minYMargin]
         inbHead.autoresizingMask = [.minYMargin]
 
+        let inboxFolderBtn = makeIconBtn(
+            "folder",
+            tooltip: "打开暂存箱文件夹",
+            x: w - 62,
+            y: ih - 34,
+            size: 26,
+            symbolSize: 13,
+            action: #selector(tapOpenInboxFolder)
+        )
+        inboxView.addSubview(inboxFolderBtn)
+
         inboxScroll.frame = NSRect(x: 10, y: 56, width: w - 20, height: 182)
         inboxScroll.drawsBackground = false
         inboxScroll.borderType = .noBorder
@@ -1793,35 +1805,28 @@ final class MenuPopoverController: NSViewController {
         inboxPackBtn.pressedBackground = PinPillTheme.amberSwitch
         inboxPackBtn.target = self
         inboxPackBtn.action = #selector(tapExportInbox)
-        let actionWidth: CGFloat = 284
-        let actionX = (w - actionWidth) / 2
-        clearInboxBtn.frame = NSRect(
-            x: actionX,
-            y: 10,
-            width: 88,
-            height: 36
-        )
         inboxPackBtn.frame = NSRect(
-            x: actionX + 98,
+            x: 10,
             y: 10,
-            width: 186,
+            width: w - 20,
             height: 36
         )
         inboxView.addSubview(inboxPackBtn)
 
-        clearInboxBtn.title = "  清空"
-        clearInboxBtn.image = sfIcon("trash", size: 12.5, tint: danger, relief: true)
-        clearInboxBtn.imagePosition = .imageLeft
-        clearInboxBtn.imageHugsTitle = true
+        clearInboxBtn.title = ""
+        clearInboxBtn.image = sfIcon("trash", size: 13, tint: danger, relief: true)
+        clearInboxBtn.imagePosition = .imageOnly
+        clearInboxBtn.imageHugsTitle = false
+        clearInboxBtn.alignment = .center
         clearInboxBtn.isBordered = false
         clearInboxBtn.focusRingType = .exterior
         clearInboxBtn.wantsLayer = true
-        clearInboxBtn.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
         clearInboxBtn.contentTintColor = danger
-        clearInboxBtn.layer?.cornerRadius = 9
-        clearInboxBtn.layer?.backgroundColor = dangerSurface.cgColor
-        clearInboxBtn.layer?.borderWidth = 1
-        clearInboxBtn.layer?.borderColor = dangerBorder.cgColor
+        clearInboxBtn.toolTip = "清空暂存箱"
+        clearInboxBtn.setAccessibilityLabel("清空暂存箱")
+        clearInboxBtn.layer?.cornerRadius = 6
+        clearInboxBtn.layer?.backgroundColor = NSColor.clear.cgColor
+        clearInboxBtn.frame = NSRect(x: w - 36, y: ih - 34, width: 26, height: 26)
         clearInboxBtn.target = self
         clearInboxBtn.action = #selector(tapClearInbox)
         inboxView.addSubview(clearInboxBtn)
@@ -2112,6 +2117,33 @@ final class MenuPopoverController: NSViewController {
         favoritesView.addSubview(favHead)
         favoritesBack.autoresizingMask = [.minYMargin]
         favHead.autoresizingMask = [.minYMargin]
+
+        let favoritesFolderBtn = makeIconBtn(
+            "folder",
+            tooltip: "打开收藏夹文件夹",
+            x: w - 62,
+            y: fh - 34,
+            size: 26,
+            symbolSize: 13,
+            action: #selector(tapOpenSaved)
+        )
+        favoritesView.addSubview(favoritesFolderBtn)
+
+        clearFavoritesBtn.title = ""
+        clearFavoritesBtn.image = sfIcon("trash", size: 13, tint: danger, relief: true)
+        clearFavoritesBtn.imagePosition = .imageOnly
+        clearFavoritesBtn.isBordered = false
+        clearFavoritesBtn.focusRingType = .exterior
+        clearFavoritesBtn.wantsLayer = true
+        clearFavoritesBtn.contentTintColor = danger
+        clearFavoritesBtn.toolTip = "清空收藏夹"
+        clearFavoritesBtn.setAccessibilityLabel("清空收藏夹")
+        clearFavoritesBtn.layer?.cornerRadius = 6
+        clearFavoritesBtn.layer?.backgroundColor = NSColor.clear.cgColor
+        clearFavoritesBtn.target = self
+        clearFavoritesBtn.action = #selector(tapClearFavorites)
+        clearFavoritesBtn.frame = NSRect(x: w - 36, y: fh - 34, width: 26, height: 26)
+        favoritesView.addSubview(clearFavoritesBtn)
 
         favoritesScroll.frame = NSRect(x: 10, y: 12, width: w - 20, height: 218)
         favoritesScroll.drawsBackground = false
@@ -2885,12 +2917,16 @@ final class MenuPopoverController: NSViewController {
             favoritesScroll.isHidden = true
             favoritesEmptyLabel.isHidden = false
             favoritesEmptyLabel.frame = NSRect(x: 10, y: 118, width: width, height: 18)
+            clearFavoritesBtn.isHidden = true
+            clearFavoritesBtn.isEnabled = false
             favoritesGrid.frame = NSRect(x: 0, y: 0, width: width, height: 1)
             favoritesScroll.refreshSlimIndicator()
             return
         }
         favoritesScroll.isHidden = false
         favoritesEmptyLabel.isHidden = true
+        clearFavoritesBtn.isHidden = false
+        clearFavoritesBtn.isEnabled = true
         let rowH = rowPitch
         let contentH = max(CGFloat(items.count) * rowH, favoritesScroll.bounds.height)
         favoritesGrid.frame = NSRect(x: 0, y: 0, width: width, height: contentH)
@@ -3076,6 +3112,21 @@ final class MenuPopoverController: NSViewController {
             onAction?("clearInbox")
             refresh()
             showOnly(inboxView)
+        }
+    }
+
+    @objc private func tapClearFavorites() {
+        let count = VaultStore.savedSlices().count
+        let alert = NSAlert()
+        alert.messageText = "清空收藏夹？"
+        alert.informativeText = "会删除收藏夹中的 \(count) 条素材，不影响最近截图和暂存箱。"
+        alert.addButton(withTitle: "清空")
+        alert.addButton(withTitle: "取消")
+        alert.buttons.first?.hasDestructiveAction = true
+        if alert.runModal() == .alertFirstButtonReturn {
+            onAction?("clearSaved")
+            refresh()
+            showOnly(favoritesView)
         }
     }
     @objc private func tapOpenSaved() { onAction?("openSaved") }

@@ -107,6 +107,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         on: s
                     )
                 }
+            case "clearSaved":
+                let cleared = VaultStore.clear()
+                self.popoverVC.dataDidChange()
+                if let s = NSScreen.main {
+                    ToastHUD.show(
+                        cleared ? "收藏夹已清空" : "清空失败 · 详情见日志",
+                        on: s
+                    )
+                }
             case "clearCache":
                 let cleared = CacheStore.clear()
                 self.popoverVC.dataDidChange()
