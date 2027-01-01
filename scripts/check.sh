@@ -13,6 +13,9 @@ python3 -m unittest discover -s "${ROOT_DIR}/tests" -p "test_*.py"
 
 echo "[3/5] Build app and CLI"
 "${ROOT_DIR}/build_app.sh"
+plutil -lint "${ROOT_DIR}/PinPill.app/Contents/Info.plist" >/dev/null
+test -f "${ROOT_DIR}/PinPill.app/Contents/Resources/AppIcon.icns"
+test "$(plutil -extract CFBundleShortVersionString raw "${ROOT_DIR}/PinPill.app/Contents/Info.plist")" = "$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION")"
 
 echo "[4/5] Verify app signature"
 codesign --verify --deep --strict --verbose=2 "${ROOT_DIR}/PinPill.app"

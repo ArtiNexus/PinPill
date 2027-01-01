@@ -7,6 +7,7 @@ bin/pinpill-core
 *.dmg
 *.zip
 *.pkg
+dist/
 
 # Swift
 .build/

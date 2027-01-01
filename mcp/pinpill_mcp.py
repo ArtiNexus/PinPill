@@ -16,6 +16,12 @@ from typing import Any, Dict, List, Optional
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CORE_BIN = str(ROOT_DIR / "bin" / "pinpill-core")
 PROTOCOL_VERSION = "2024-11-05"
+VERSION_FILE = ROOT_DIR / "VERSION"
+SERVER_VERSION = (
+    VERSION_FILE.read_text(encoding="utf-8").strip()
+    if VERSION_FILE.exists()
+    else "0.0.0-dev"
+)
 
 
 def cache_images_dir() -> Path:
@@ -295,7 +301,7 @@ def main() -> None:
                     "result": {
                         "protocolVersion": PROTOCOL_VERSION,
                         "capabilities": {"tools": {}},
-                        "serverInfo": {"name": "pinpill", "version": "0.1.0"},
+                        "serverInfo": {"name": "pinpill", "version": SERVER_VERSION},
                     },
                 }
             )

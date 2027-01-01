@@ -5,6 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="${ROOT_DIR}/PinPill.app"
 MACOS_DIR="${APP_DIR}/Contents/MacOS"
 RES_DIR="${APP_DIR}/Contents/Resources"
+APP_VERSION="$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION")"
+APP_BUILD="${PINPILL_BUILD_NUMBER:-$(git -C "${ROOT_DIR}" rev-list --count HEAD 2>/dev/null || echo 1)}"
 
 rm -rf "${APP_DIR}"
 mkdir -p "${MACOS_DIR}" "${RES_DIR}"
@@ -21,7 +23,13 @@ if [ -f "${LOGO_ORANGE_SRC}" ]; then
   echo "Bundled macsky_logo_orange.png"
 fi
 
-cat > "${APP_DIR}/Contents/Info.plist" <<'EOF'
+ICON_SRC="${ROOT_DIR}/resources/AppIcon.icns"
+if [ -f "${ICON_SRC}" ]; then
+  cp "${ICON_SRC}" "${RES_DIR}/AppIcon.icns"
+  echo "Bundled AppIcon.icns"
+fi
+
+cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -40,10 +48,14 @@ cat > "${APP_DIR}/Contents/Info.plist" <<'EOF'
   <string>PinPill</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.3.0</string>
+  <string>${APP_VERSION}</string>
   <key>CFBundleVersion</key>
-  <string>3</string>
+  <string>${APP_BUILD}</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.productivity</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>LSUIElement</key>
@@ -52,6 +64,8 @@ cat > "${APP_DIR}/Contents/Info.plist" <<'EOF'
   <true/>
   <key>NSScreenCaptureUsageDescription</key>
   <string>PinPill 需要录屏权限以在按下 ⌘⇧2 时定格当前页面并识别你划选的区域。</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Copyright © 2026 ArtiNexus. MIT License.</string>
 </dict>
 </plist>
 EOF
