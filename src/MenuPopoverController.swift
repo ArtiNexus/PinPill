@@ -572,6 +572,8 @@ final class MenuPopoverController: NSViewController {
     private let scSwitch = PillToggleButton(frame: .zero)
     private let axIcon = NSImageView()
     private let axSwitch = PillToggleButton(frame: .zero)
+    private let autoSendIcon = NSImageView()
+    private let autoSendSwitch = PillToggleButton(frame: .zero)
 
     // +/- Dock manager container
     private let dockListStack = FlippedContentView()
@@ -887,7 +889,7 @@ final class MenuPopoverController: NSViewController {
     private let rowPitch: CGFloat = 48
     private let panelW: CGFloat = 400
     private let compactH: CGFloat = 294
-    private let settingsH: CGFloat = 400
+    private let settingsH: CGFloat = 448
     private let inboxH: CGFloat = 500
     private let favoritesH: CGFloat = 404
     private let allInboxH: CGFloat = 368
@@ -1055,7 +1057,7 @@ final class MenuPopoverController: NSViewController {
         )
         capture.addSubview(capKey)
         capture.onClick = { [weak self] in self?.tapCapture() }
-        capture.setAccessibilityLabel("划选区域")
+        capture.setAccessibilityLabel("划选区域，快捷键 Command Shift 2")
         capture.setAccessibilityHelp("定格当前屏幕并拖动选择要发送给 AI 的区域")
         mainView.addSubview(capture)
 
@@ -1196,12 +1198,12 @@ final class MenuPopoverController: NSViewController {
             return v
         }
 
-        // Permissions: 屏幕录制 / 辅助功能
-        let permCard = makeInsetCard(y: sh - 162, height: rowPitch * 2)
+        // Permissions: 屏幕录制 / 辅助功能 / 自动发送
+        let permCard = makeInsetCard(y: sh - 210, height: rowPitch * 3)
         let permW = permCard.bounds.width
         let permSubW = permW - 14 - 42 - 8 - 152
 
-        let scRowY = rowPitch
+        let scRowY = rowPitch * 2
         let scTile = NSView(frame: NSRect(x: 12, y: scRowY + 8, width: 32, height: 32))
         scIcon.frame = NSRect(x: 4, y: 4, width: 24, height: 24)
         scIcon.imageScaling = .scaleProportionallyDown
@@ -1221,15 +1223,17 @@ final class MenuPopoverController: NSViewController {
         scSwitch.target = self
         scSwitch.action = #selector(tapScreenSwitch)
         scSwitch.setAccessibilityLabel("屏幕录制")
+        scSwitch.toolTip = "在系统设置中管理屏幕录制权限"
         scSwitch.frame = NSRect(x: permW - 14 - 42, y: scRowY + (rowPitch - 25) / 2, width: 42, height: 25)
         permCard.addSubview(scSwitch)
 
-        let permDiv = NSView(frame: NSRect(x: 56, y: rowPitch - 0.5, width: permW - 70, height: 1))
+        let permDiv = NSView(frame: NSRect(x: 56, y: rowPitch * 2 - 0.5, width: permW - 70, height: 1))
         permDiv.wantsLayer = true
         permDiv.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
         permCard.addSubview(permDiv)
 
-        let axTile = NSView(frame: NSRect(x: 12, y: 8, width: 32, height: 32))
+        let axRowY = rowPitch
+        let axTile = NSView(frame: NSRect(x: 12, y: axRowY + 8, width: 32, height: 32))
         axIcon.frame = NSRect(x: 4, y: 4, width: 24, height: 24)
         axIcon.imageScaling = .scaleProportionallyDown
         axIcon.imageAlignment = .alignCenter
@@ -1238,18 +1242,47 @@ final class MenuPopoverController: NSViewController {
         let axLbl = NSTextField(labelWithString: "辅助功能")
         axLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
         axLbl.textColor = ink
-        axLbl.frame = NSRect(x: 56, y: 15, width: 92, height: 18)
+        axLbl.frame = NSRect(x: 56, y: axRowY + 15, width: 92, height: 18)
         permCard.addSubview(axLbl)
         let axSub = NSTextField(labelWithString: "自动发送需要，手动复制不需要")
         axSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
         axSub.textColor = mutedInk
-        axSub.frame = NSRect(x: 152, y: 17, width: permSubW, height: 15)
+        axSub.frame = NSRect(x: 152, y: axRowY + 17, width: permSubW, height: 15)
         permCard.addSubview(axSub)
         axSwitch.target = self
         axSwitch.action = #selector(tapAccessibilitySwitch)
         axSwitch.setAccessibilityLabel("辅助功能")
-        axSwitch.frame = NSRect(x: permW - 14 - 42, y: (rowPitch - 25) / 2, width: 42, height: 25)
+        axSwitch.toolTip = "仅自动发送需要；手动复制和粘贴不需要"
+        axSwitch.frame = NSRect(x: permW - 14 - 42, y: axRowY + (rowPitch - 25) / 2, width: 42, height: 25)
         permCard.addSubview(axSwitch)
+
+        let axDiv = NSView(frame: NSRect(x: 56, y: rowPitch - 0.5, width: permW - 70, height: 1))
+        axDiv.wantsLayer = true
+        axDiv.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+        permCard.addSubview(axDiv)
+
+        let autoTile = NSView(frame: NSRect(x: 12, y: 8, width: 32, height: 32))
+        autoSendIcon.frame = NSRect(x: 4, y: 4, width: 24, height: 24)
+        autoSendIcon.imageScaling = .scaleProportionallyDown
+        autoSendIcon.imageAlignment = .alignCenter
+        autoTile.addSubview(autoSendIcon)
+        permCard.addSubview(autoTile)
+        let autoLbl = NSTextField(labelWithString: "自动发送")
+        autoLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
+        autoLbl.textColor = ink
+        autoLbl.frame = NSRect(x: 56, y: 15, width: 92, height: 18)
+        permCard.addSubview(autoLbl)
+        let autoSub = NSTextField(labelWithString: "默认关闭 · 验证通过后才按回车")
+        autoSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
+        autoSub.textColor = mutedInk
+        autoSub.frame = NSRect(x: 152, y: 17, width: permSubW, height: 15)
+        permCard.addSubview(autoSub)
+        autoSendSwitch.target = self
+        autoSendSwitch.action = #selector(tapAutoSendSwitch)
+        autoSendSwitch.setAccessibilityLabel("自动发送")
+        autoSendSwitch.toolTip = "默认关闭。开启后，仅当目标、新对话和粘贴校验全部通过时才自动按回车"
+        autoSendSwitch.frame = NSRect(x: permW - 14 - 42, y: (rowPitch - 25) / 2, width: 42, height: 25)
+        permCard.addSubview(autoSendSwitch)
         settingsView.addSubview(permCard)
 
         // Navigation: 暂存箱 / 收藏夹 / 自定义 Dock
@@ -1353,8 +1386,20 @@ final class MenuPopoverController: NSViewController {
         allTitle.textColor = ink
         allTitle.frame = NSRect(x: 56, y: ah - 44, width: 220, height: 20)
         allRecentView.addSubview(allTitle)
+        let clearRecentBtn = makeIconBtn(
+            "trash",
+            tooltip: "清空最近截图",
+            x: w - 46,
+            y: ah - 44,
+            size: 28,
+            symbolSize: 14,
+            tint: danger,
+            action: #selector(tapClearRecent)
+        )
+        allRecentView.addSubview(clearRecentBtn)
         allRecentBack.autoresizingMask = [.minYMargin]
         allTitle.autoresizingMask = [.minYMargin]
+        clearRecentBtn.autoresizingMask = [.minYMargin]
 
         allRecentCard.frame = NSRect(x: 18, y: 18, width: w - 36, height: ah - 80)
         allRecentCard.wantsLayer = true
@@ -1618,7 +1663,12 @@ final class MenuPopoverController: NSViewController {
         let destinationRaw = bundle.destination ?? (bundle.copiedToClipboard ? RouteAction.clipboard.rawValue : nil)
         let destination = destinationRaw.flatMap(RouteAction.init(rawValue:))
         let copyW: CGFloat = 20
-        let timeW: CGFloat = 76
+        let metaText = recentMeta(for: bundle)
+        let metaFont = NSFont.monospacedDigitSystemFont(ofSize: 10.8, weight: .semibold)
+        let timeW = max(
+            76,
+            ceil((metaText as NSString).size(withAttributes: [.font: metaFont]).width) + 4
+        )
         let titleX: CGFloat = 52
         let copyX = width - copyW - 4
         let timeX = copyX - 4 - timeW
@@ -1636,8 +1686,8 @@ final class MenuPopoverController: NSViewController {
         title.frame = NSRect(x: titleX, y: (rowHeight - 16) / 2, width: textWidth, height: 16)
         row.addSubview(title)
 
-        let meta = NSTextField(labelWithString: recentMeta(for: bundle))
-        meta.font = NSFont.monospacedDigitSystemFont(ofSize: 10.8, weight: .semibold)
+        let meta = NSTextField(labelWithString: metaText)
+        meta.font = metaFont
         meta.textColor = ink.withAlphaComponent(0.76)
         meta.alignment = .right
         meta.frame = NSRect(x: timeX, y: (rowHeight - 16) / 2, width: timeW, height: 16)
@@ -2003,6 +2053,18 @@ final class MenuPopoverController: NSViewController {
         let axSym = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil) != nil ? "accessibility" : "figure.stand"
         axIcon.image = sfIcon(axSym, size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
         axSwitch.state = axOK ? .on : .off
+
+        autoSendIcon.image = sfIcon(
+            "paperplane.fill",
+            size: IconMetrics.panel,
+            tint: PinPillTheme.iconPearl,
+            relief: true
+        )
+        let autoSendActions: [RouteAction] = [.antigravity, .codex, .claude]
+        let autoSendApproved = autoSendActions.allSatisfy {
+            AutoSendPolicy.isUserApproved(for: $0.rawValue)
+        }
+        autoSendSwitch.state = autoSendApproved ? .on : .off
     }
 
     func refresh() {
@@ -2108,11 +2170,43 @@ final class MenuPopoverController: NSViewController {
         }
     }
 
+    @objc private func tapAutoSendSwitch() {
+        let approved = autoSendSwitch.state == .on
+        for action in [RouteAction.antigravity, .codex, .claude] {
+            AutoSendPolicy.setUserApproved(approved, for: action.rawValue)
+        }
+    }
+
+    @objc private func tapClearRecent() {
+        let alert = NSAlert()
+        alert.messageText = "清空最近截图？"
+        alert.informativeText = "会删除最近截图缓存及缩略图，暂存箱和收藏夹不受影响。"
+        alert.addButton(withTitle: "清空")
+        alert.addButton(withTitle: "取消")
+        alert.buttons.first?.hasDestructiveAction = true
+        if alert.runModal() == .alertFirstButtonReturn {
+            onAction?("clearCache")
+        }
+    }
+
     @objc private func tapCapture() { onAction?("capture") }
     @objc private func tapOpenInbox() { onAction?("openInbox") }
     @objc private func tapExportInbox() { onAction?("exportInbox") }
     @objc private func tapCopyMD() { onAction?("copyMD") }
-    @objc private func tapClearInbox() { onAction?("clearInbox"); refresh(); showOnly(inboxView) }
+    @objc private func tapClearInbox() {
+        let count = InboxStore.load().count
+        let alert = NSAlert()
+        alert.messageText = "清空暂存箱？"
+        alert.informativeText = "会删除暂存箱中的 \(count) 条素材，不影响最近截图和收藏夹。"
+        alert.addButton(withTitle: "清空")
+        alert.addButton(withTitle: "取消")
+        alert.buttons.first?.hasDestructiveAction = true
+        if alert.runModal() == .alertFirstButtonReturn {
+            onAction?("clearInbox")
+            refresh()
+            showOnly(inboxView)
+        }
+    }
     @objc private func tapOpenSaved() { onAction?("openSaved") }
     @objc private func tapQuit() { onAction?("quit") }
 }

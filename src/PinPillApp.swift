@@ -29,16 +29,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popoverVC = MenuPopoverController()
     private var overlayWindow: NSWindow?
     private var localKeyMonitor: Any?
+    private var hotKeyRegistrationFailed = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         sharedAppDelegate = self
         setupMenuBarAndPopover()
         registerGlobalHotKey()
 
-        if !CGPreflightScreenCaptureAccess() {
+        if hotKeyRegistrationFailed {
+            if let screen = NSScreen.main {
+                ToastHUD.show("快捷键 ⌘⇧2 注册失败 · 请从菜单栏打开", on: screen)
+            }
+        } else if !CGPreflightScreenCaptureAccess() {
             promptScreenRecordingPermission()
         } else if let screen = NSScreen.main {
-            ToastHUD.show("PinPill 已就绪 · ⌘⇧2 划选", on: screen)
+            ToastHUD.show("⌘⇧2 划选 · 暂存箱=本次任务 · 收藏夹=长期保存", on: screen)
         }
     }
 
@@ -93,6 +98,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if let s = NSScreen.main {
                     ToastHUD.show(
                         cleared ? "暂存箱已清空" : "清空失败 · 详情见日志",
+                        on: s
+                    )
+                }
+            case "clearCache":
+                let cleared = CacheStore.clear()
+                self.popoverVC.dataDidChange()
+                if let s = NSScreen.main {
+                    ToastHUD.show(
+                        cleared ? "最近截图已清空" : "清空失败 · 详情见日志",
                         on: s
                     )
                 }
@@ -153,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let hStatus = InstallEventHandler(GetApplicationEventTarget(), carbonHotKeyHandler, 1, &eventType, nil, nil)
         let hotKeyID = EventHotKeyID(signature: OSType(0x4C50494C), id: 1)
         let rStatus = RegisterEventHotKey(UInt32(kVK_ANSI_2), UInt32(cmdKey | shiftKey), hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef)
+        hotKeyRegistrationFailed = hStatus != noErr || rStatus != noErr
         lpLog("startup perm=\(CGPreflightScreenCaptureAccess()) ax=\(AutoSend.hasAccessibility()) handlerStatus=\(hStatus) registerHotKeyStatus=\(rStatus)")
     }
 

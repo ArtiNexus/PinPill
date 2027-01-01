@@ -123,6 +123,14 @@ final class ToastHUD {
             win.contentView = capsule
             win.orderFrontRegardless()
             currentWindow = win
+            NSAccessibility.post(
+                element: win,
+                notification: .announcementRequested,
+                userInfo: [
+                    .announcement: title,
+                    .priority: NSAccessibilityPriorityLevel.high.rawValue
+                ]
+            )
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.18
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)

@@ -27,10 +27,23 @@ final class DockOrbButton: NSView {
         self.onTap = onTap
         super.init(frame: NSRect(x: 0, y: 0, width: 30, height: 30))
         wantsLayer = true
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(action.shortName)
+        setAccessibilityHelp(action.intentTag)
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    func setTargetScale(_ s: CGFloat) { targetScale = s }
+    func setTargetScale(_ s: CGFloat) {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            currentScale = s
+            targetScale = s
+            velocity = 0
+            applyTransform()
+        } else {
+            targetScale = s
+        }
+    }
 
     /// Real spring-damped motion for buttery macOS Dock feel
     func stepAnimation() -> Bool {
@@ -153,6 +166,13 @@ final class DockOrbButton: NSView {
     }
 
     override func mouseDown(with event: NSEvent) { onTap(action) }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func accessibilityPerformPress() -> Bool {
+        onTap(action)
+        return true
+    }
 }
 
 // MARK: - Key-Capable Borderless Overlay Window
@@ -560,7 +580,11 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             ctx.strokePath()
 
             // Live pixel dimension pill
-            let dimStr = "\(Int(r.width)) × \(Int(r.height)) px" as NSString
+            let scaleX = CGFloat(frozenImage.width) / max(1, bounds.width)
+            let scaleY = CGFloat(frozenImage.height) / max(1, bounds.height)
+            let pixelWidth = Int((r.width * scaleX).rounded())
+            let pixelHeight = Int((r.height * scaleY).rounded())
+            let dimStr = "\(pixelWidth) × \(pixelHeight) px" as NSString
             let dAttrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold),
                 .foregroundColor: PinPillTheme.amberBright
