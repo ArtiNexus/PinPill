@@ -13,67 +13,15 @@ private func isPointerFocusEvent(_ event: NSEvent?) -> Bool {
     }
 }
 
-final class PillToggleButton: NSButton {
-    private let knob = NSView()
-    private let onColor = PinPillTheme.amberSwitch
-    private let offColor = NSColor(srgbRed: 0.212, green: 0.235, blue: 0.275, alpha: 1.0)
-    private let onKnobColor = PinPillTheme.warmWhite
-    private let offKnobColor = NSColor(srgbRed: 0.682, green: 0.706, blue: 0.741, alpha: 1.0)
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        title = ""
-        isBordered = false
-        setButtonType(.toggle)
-        focusRingType = .exterior
-        wantsLayer = true
-        layer?.cornerRadius = 10
-        layer?.masksToBounds = false
-
-        knob.wantsLayer = true
-        knob.layer?.cornerRadius = 9
-        knob.layer?.shadowColor = NSColor.black.cgColor
-        knob.layer?.shadowOpacity = 0.28
-        knob.layer?.shadowRadius = 3
-        knob.layer?.shadowOffset = CGSize(width: 0, height: -1.5)
-        addSubview(knob)
-        updateStyle()
+final class PermissionStatusButton: NSButton {
+    enum Kind {
+        case permission
+        case autoSend
     }
 
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var state: NSControl.StateValue {
+    var kind: Kind = .permission {
         didSet { updateStyle() }
     }
-
-    override func layout() {
-        super.layout()
-        layer?.cornerRadius = bounds.height / 2
-        let isOn = state == .on
-        knob.frame = NSRect(
-            x: isOn ? bounds.width - 21 : 3,
-            y: (bounds.height - 18) / 2,
-            width: 18,
-            height: 18
-        )
-        knob.layer?.cornerRadius = knob.bounds.height / 2
-    }
-
-    private func updateStyle() {
-        let isOn = state == .on
-        layer?.backgroundColor = (isOn ? onColor : offColor).cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = (isOn
-            ? PinPillTheme.warmWhite.withAlphaComponent(0.10)
-            : NSColor.white.withAlphaComponent(0.055)).cgColor
-        knob.layer?.backgroundColor = (isOn ? onKnobColor : offKnobColor).cgColor
-        needsLayout = true
-    }
-}
-
-final class PermissionStatusButton: NSButton {
     var isGranted = false {
         didSet { updateStyle() }
     }
@@ -150,58 +98,67 @@ final class PermissionStatusButton: NSButton {
             yRadius: pill.height / 2
         )
 
+        let fill: NSColor
+        let stroke: NSColor
+        let textColor: NSColor
+        let dotColor: NSColor
         if isGranted {
-            let fill = isPressed ? PinPillTheme.group : PinPillTheme.groupHover
-            fill.setFill()
-            path.fill()
-            PinPillTheme.toastSuccess.withAlphaComponent(isHovering ? 0.62 : 0.42).setStroke()
-            path.lineWidth = 1
-            path.stroke()
-
-            let text = "已授权"
-            let font = NSFont.systemFont(ofSize: 9.8, weight: .semibold)
-            let textSize = (text as NSString).size(withAttributes: [.font: font])
-            let groupWidth = 5 + 4 + textSize.width
-            let startX = (bounds.width - groupWidth) / 2
-            let dot = NSBezierPath(ovalIn: NSRect(
-                x: startX,
-                y: (bounds.height - 5) / 2,
-                width: 5,
-                height: 5
-            ))
-            PinPillTheme.toastSuccess.setFill()
-            dot.fill()
-
-            (text as NSString).draw(
-                at: CGPoint(
-                    x: startX + 9,
-                    y: bounds.midY - textSize.height / 2
-                ),
-                withAttributes: [
-                    .font: font,
-                    .foregroundColor: PinPillTheme.ink,
-                ]
-            )
+            fill = isPressed ? PinPillTheme.amberDeep : (isHovering ? PinPillTheme.amberBright : PinPillTheme.amber)
+            stroke = NSColor.white.withAlphaComponent(0.20)
+            textColor = .white
+            dotColor = PinPillTheme.toastSuccess
+        } else if kind == .permission {
+            fill = isHovering ? PinPillTheme.amber.withAlphaComponent(0.07) : .clear
+            stroke = PinPillTheme.amber
+            textColor = PinPillTheme.amber
+            dotColor = PinPillTheme.statusRed
         } else {
-            let fill: NSColor
             if isPressed {
-                fill = PinPillTheme.amberSwitch
+                fill = NSColor(srgbRed: 0.176, green: 0.196, blue: 0.235, alpha: 1)
             } else if isHovering {
-                fill = PinPillTheme.amberDeep
+                fill = NSColor(srgbRed: 0.157, green: 0.173, blue: 0.212, alpha: 1)
             } else {
-                fill = PinPillTheme.toastAmber
+                fill = NSColor(srgbRed: 0.133, green: 0.149, blue: 0.188, alpha: 1)
             }
-            fill.setFill()
-            path.fill()
-            NSColor.white.withAlphaComponent(isHovering ? 0.28 : 0.18).setStroke()
-            path.lineWidth = 1
-            path.stroke()
-            drawCentered(
-                "去授权",
-                in: bounds,
-                color: PinPillTheme.amberInk
-            )
+            stroke = PinPillTheme.amber.withAlphaComponent(isHovering ? 0.72 : 0.55)
+            textColor = PinPillTheme.amberBright
+            dotColor = PinPillTheme.statusRed
         }
+
+        fill.setFill()
+        path.fill()
+        stroke.setStroke()
+        path.lineWidth = 1
+        path.stroke()
+
+        let text: String
+        if kind == .permission {
+            text = isGranted ? "已授权" : "去授权"
+        } else {
+            text = isGranted ? "已打开" : "已关闭"
+        }
+        let font = NSFont.systemFont(ofSize: 9.8, weight: .semibold)
+        let textSize = (text as NSString).size(withAttributes: [.font: font])
+        let groupWidth = 5 + 4 + textSize.width
+        let startX = (bounds.width - groupWidth) / 2
+        let dot = NSBezierPath(ovalIn: NSRect(
+            x: startX,
+            y: (bounds.height - 5) / 2,
+            width: 5,
+            height: 5
+        ))
+        dotColor.setFill()
+        dot.fill()
+        (text as NSString).draw(
+            at: CGPoint(
+                x: startX + 9,
+                y: bounds.midY - textSize.height / 2
+            ),
+            withAttributes: [
+                .font: font,
+                .foregroundColor: textColor,
+            ]
+        )
 
         if keyboardFocusVisible {
             let ring = NSBezierPath(
@@ -215,28 +172,16 @@ final class PermissionStatusButton: NSButton {
         }
     }
 
-    private func drawCentered(_ text: String, in rect: NSRect, color: NSColor) {
-        let font = NSFont.systemFont(ofSize: 9.8, weight: .semibold)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: color
-        ]
-        let size = (text as NSString).size(withAttributes: attrs)
-        let target = NSRect(
-            x: rect.midX - size.width / 2,
-            y: rect.midY - size.height / 2,
-            width: size.width,
-            height: size.height
-        )
-        (text as NSString).draw(in: target, withAttributes: attrs)
-    }
-
     private func updateStyle() {
-        let actionText = isGranted ? "已授权，打开系统设置" : "去授权，打开系统设置"
-        setAccessibilityLabel(
-            permissionName.isEmpty ? actionText : "\(permissionName)，\(actionText)"
-        )
-        toolTip = "由 macOS 系统设置管理；点击打开对应权限页面"
+        let stateText: String
+        if kind == .permission {
+            stateText = isGranted ? "已授权，打开系统设置" : "去授权，打开系统设置"
+            toolTip = "由 macOS 系统设置管理；点击打开对应权限页面"
+        } else {
+            stateText = isGranted ? "已打开" : "已关闭"
+            toolTip = "开启后，仅当目标、新对话和粘贴校验全部通过时才自动按回车"
+        }
+        setAccessibilityLabel(permissionName.isEmpty ? stateText : "\(permissionName)，\(stateText)")
         needsDisplay = true
     }
 }
@@ -1019,6 +964,74 @@ private final class CompactOnboardingSceneView: NSView {
     }
 }
 
+final class DockActionCircleButton: NSButton {
+    private var isHovering = false
+    private var isPressed = false
+    private var trackingAreaRef: NSTrackingArea?
+
+    init(image: NSImage, tooltip: String) {
+        super.init(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+        self.image = image
+        self.toolTip = tooltip
+        self.isBordered = false
+        self.imagePosition = .imageOnly
+        self.imageScaling = .scaleNone
+        self.contentTintColor = .white
+        self.focusRingType = .exterior
+        self.wantsLayer = true
+        self.layer?.cornerRadius = 10
+        self.layer?.backgroundColor = PinPillTheme.amber.cgColor
+        self.layer?.borderWidth = 1
+        self.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
+        self.setAccessibilityLabel(tooltip)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let old = trackingAreaRef { removeTrackingArea(old) }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovering = true
+        updateFill()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovering = false
+        updateFill()
+    }
+
+    override func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+        updateFill()
+    }
+
+    private func updateFill() {
+        let color: NSColor
+        if isPressed {
+            color = PinPillTheme.amberDeep
+        } else if isHovering {
+            color = PinPillTheme.amberBright
+        } else {
+            color = PinPillTheme.amber
+        }
+        layer?.backgroundColor = color.cgColor
+    }
+}
+
 final class MenuPopoverController: NSViewController {
     var onAction: ((String) -> Void)?
     var onCopyRecent: ((CaptureBundle) -> Void)?
@@ -1076,7 +1089,7 @@ final class MenuPopoverController: NSViewController {
     private let axIcon = NSImageView()
     private let axSwitch = PermissionStatusButton(frame: .zero)
     private let autoSendIcon = NSImageView()
-    private let autoSendSwitch = PillToggleButton(frame: .zero)
+    private let autoSendSwitch = PermissionStatusButton(frame: .zero)
 
     // +/- Dock manager container
     private let dockListStack = FlippedContentView()
@@ -1985,9 +1998,14 @@ final class MenuPopoverController: NSViewController {
         )
         autoSendSwitch.target = self
         autoSendSwitch.action = #selector(tapAutoSendSwitch)
-        autoSendSwitch.setAccessibilityLabel("自动发送")
-        autoSendSwitch.toolTip = "默认关闭。开启后，仅当目标、新对话和粘贴校验全部通过时才自动按回车"
-        autoSendSwitch.frame = NSRect(x: permW - 8 - 39, y: 7, width: 39, height: 23)
+        autoSendSwitch.kind = .autoSend
+        autoSendSwitch.permissionName = "自动发送"
+        autoSendSwitch.frame = NSRect(
+            x: permW - 8 - permissionActionW,
+            y: (settingsRowH - 22) / 2,
+            width: permissionActionW,
+            height: 22
+        )
         permCard.addSubview(autoSendSwitch)
         settingsView.addSubview(permCard)
         settingsView.addSubview(navCard)
@@ -2244,20 +2262,13 @@ final class MenuPopoverController: NSViewController {
         refresh()
     }
 
-    private func makeSectionHeader(left: String, right: String, y: CGFloat, width: CGFloat) -> NSView {
+    private func makeSectionHeader(left: String, y: CGFloat, width: CGFloat) -> NSView {
         let hv = NSView(frame: NSRect(x: 0, y: y, width: width, height: 18))
         let lLbl = NSTextField(labelWithString: left)
         lLbl.font = NSFont.systemFont(ofSize: 9.2, weight: .semibold)
         lLbl.textColor = mutedInk
-        lLbl.frame = NSRect(x: 2, y: 1, width: width - 36, height: 15)
+        lLbl.frame = NSRect(x: 2, y: 1, width: width - 4, height: 15)
         hv.addSubview(lLbl)
-
-        let rLbl = NSTextField(labelWithString: right)
-        rLbl.font = NSFont.monospacedDigitSystemFont(ofSize: 9.0, weight: .semibold)
-        rLbl.alignment = .right
-        rLbl.textColor = subtleInk
-        rLbl.frame = NSRect(x: width - 34, y: 1, width: 32, height: 15)
-        hv.addSubview(rLbl)
         return hv
     }
 
@@ -2320,19 +2331,14 @@ final class MenuPopoverController: NSViewController {
         row.addSubview(lbl)
 
         let symName = isOn ? "minus" : "plus"
-        let btn = NSButton(
-            image: sfIcon(symName, size: IconMetrics.compact, tint: PinPillTheme.iconPearl, relief: true),
-            target: self,
-            action: #selector(tapToggleDockItem(_:))
+        let btn = DockActionCircleButton(
+            image: sfIcon(symName, size: 11, tint: .white, relief: false),
+            tooltip: isOn ? "从 Dock 移除" : "加入 Dock"
         )
         btn.tag = UserMemory.defaultDockOrder.firstIndex(of: act) ?? idx
-        btn.isBordered = false
-        btn.imagePosition = .imageOnly
-        btn.wantsLayer = true
-        btn.layer?.cornerRadius = 6
-        btn.layer?.backgroundColor = NSColor.clear.cgColor
-        btn.toolTip = isOn ? "从 Dock 移除" : "加入 Dock"
-        btn.frame = NSRect(x: width - 34, y: 4, width: 26, height: 26)
+        btn.target = self
+        btn.action = #selector(tapToggleDockItem(_:))
+        btn.frame = NSRect(x: width - 28, y: 7, width: 20, height: 20)
         row.addSubview(btn)
 
         let separator = NSView(frame: NSRect(x: 38, y: 33.5, width: width - 46, height: 1))
@@ -2354,7 +2360,7 @@ final class MenuPopoverController: NSViewController {
         var y: CGFloat = 0
         let dockRowH: CGFloat = 34
 
-        dockListStack.addSubview(makeSectionHeader(left: "已加入 Dock（点 － 移除）", right: "\(inItems.count)", y: y, width: w))
+        dockListStack.addSubview(makeSectionHeader(left: "已加入 Dock（点 － 移除）", y: y, width: w))
         y += 22
         for (idx, act) in inItems {
             dockListStack.addSubview(makeDockCardRow(act: act, idx: idx, isOn: true, y: y, width: w))
@@ -2363,7 +2369,7 @@ final class MenuPopoverController: NSViewController {
 
         if !outItems.isEmpty {
             y += 10
-            dockListStack.addSubview(makeSectionHeader(left: "可添加工具（点 ＋ 加入）", right: "\(outItems.count)", y: y, width: w))
+            dockListStack.addSubview(makeSectionHeader(left: "可添加工具（点 ＋ 加入）", y: y, width: w))
             y += 22
             for (idx, act) in outItems {
                 dockListStack.addSubview(makeDockCardRow(act: act, idx: idx, isOn: false, y: y, width: w))
@@ -3004,7 +3010,7 @@ final class MenuPopoverController: NSViewController {
         let autoSendApproved = autoSendActions.allSatisfy {
             AutoSendPolicy.isUserApproved(for: $0.rawValue)
         }
-        autoSendSwitch.state = autoSendApproved ? .on : .off
+        autoSendSwitch.isGranted = autoSendApproved
     }
 
     func refresh() {
@@ -3111,10 +3117,11 @@ final class MenuPopoverController: NSViewController {
     }
 
     @objc private func tapAutoSendSwitch() {
-        let approved = autoSendSwitch.state == .on
+        let approved = !autoSendSwitch.isGranted
         for action in [RouteAction.antigravity, .codex, .claude] {
             AutoSendPolicy.setUserApproved(approved, for: action.rawValue)
         }
+        autoSendSwitch.isGranted = approved
     }
 
     @objc private func tapClearRecent() {

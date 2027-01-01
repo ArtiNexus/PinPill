@@ -30,6 +30,7 @@ enum PinPillTheme {
     static let toastSuccess = rgb(0x22A568)
     static let toastWarning = rgb(0xBF8B13)
     static let toastError = rgb(0xA63848)
+    static let statusRed = rgb(0xDC4A4F)
 
     static func primaryActionForeground(increaseContrast: Bool) -> NSColor {
         increaseContrast ? amberInk : .white
