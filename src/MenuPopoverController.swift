@@ -1,5 +1,6 @@
 import Cocoa
 import CoreText
+import CoreImage
 
 // MARK: - Panel 2 Popover (PinPill Redesign)
 
@@ -183,6 +184,382 @@ final class PermissionStatusButton: NSButton {
         }
         setAccessibilityLabel(permissionName.isEmpty ? stateText : "\(permissionName)，\(stateText)")
         needsDisplay = true
+    }
+}
+
+private func confirmRGB(_ hex: UInt32, alpha: CGFloat = 1) -> NSColor {
+    NSColor(
+        srgbRed: CGFloat((hex >> 16) & 0xFF) / 255.0,
+        green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+        blue: CGFloat(hex & 0xFF) / 255.0,
+        alpha: alpha
+    )
+}
+
+private enum ClearConfirmKind {
+    case recent
+    case inbox
+    case favorites
+
+    func copy(count: Int) -> (title: String, message: String) {
+        switch self {
+        case .recent:
+            return (
+                "清空最近截图？",
+                "将删除 \(count) 条最近截图缓存及缩略图，\n不影响暂存箱和收藏夹。"
+            )
+        case .inbox:
+            return (
+                "清空暂存箱？",
+                "将删除暂存箱中的 \(count) 条素材，\n不影响最近截图和收藏夹。"
+            )
+        case .favorites:
+            return (
+                "清空收藏夹？",
+                "将删除收藏夹中的 \(count) 条素材，\n不影响最近截图和暂存箱。"
+            )
+        }
+    }
+}
+
+final class ClearConfirmButton: NSButton {
+    enum Style {
+        case neutral
+        case destructive
+    }
+
+    let style: Style
+    private var isHovering = false
+    private var isPressed = false
+    private var trackingAreaRef: NSTrackingArea?
+    private var keyboardFocusVisible = false
+
+    init(style: Style, title: String) {
+        self.style = style
+        super.init(frame: .zero)
+        self.title = title
+        isBordered = false
+        setButtonType(.momentaryPushIn)
+        focusRingType = .none
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(title)
+        wantsLayer = true
+        layer?.cornerRadius = 9
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        keyboardFocusVisible = !isPointerFocusEvent(NSApp.currentEvent)
+        needsDisplay = true
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        keyboardFocusVisible = false
+        needsDisplay = true
+        return true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let old = trackingAreaRef { removeTrackingArea(old) }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovering = true
+        needsDisplay = true
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovering = false
+        needsDisplay = true
+    }
+
+    override func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let pill = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let path = NSBezierPath(roundedRect: pill, xRadius: 9, yRadius: 9)
+
+        let fill: NSColor
+        let stroke: NSColor
+        let textColor: NSColor
+        switch style {
+        case .neutral:
+            fill = isPressed
+                ? confirmRGB(0x1F2329)
+                : (isHovering ? confirmRGB(0x2C313A) : confirmRGB(0x252931))
+            stroke = NSColor.white.withAlphaComponent(isPressed ? 0.06 : (isHovering ? 0.11 : 0.075))
+            textColor = PinPillTheme.ink
+        case .destructive:
+            fill = isPressed
+                ? confirmRGB(0x231618)
+                : (isHovering ? confirmRGB(0x342023) : PinPillTheme.dangerSurface)
+            stroke = isPressed
+                ? PinPillTheme.danger.withAlphaComponent(0.42)
+                : (isHovering ? PinPillTheme.danger.withAlphaComponent(0.55) : PinPillTheme.dangerBorder)
+            textColor = isHovering ? confirmRGB(0xE08376) : PinPillTheme.danger
+        }
+
+        fill.setFill()
+        path.fill()
+        stroke.setStroke()
+        path.lineWidth = 1
+        path.stroke()
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11.3, weight: .semibold),
+            .foregroundColor: textColor,
+            .paragraphStyle: paragraph
+        ]
+        let textSize = (title as NSString).size(withAttributes: attrs)
+        let textRect = NSRect(
+            x: 0,
+            y: (bounds.height - textSize.height) / 2,
+            width: bounds.width,
+            height: textSize.height
+        )
+        (title as NSString).draw(in: textRect, withAttributes: attrs)
+
+        if keyboardFocusVisible {
+            let ring = NSBezierPath(
+                roundedRect: bounds.insetBy(dx: 1.8, dy: 1.8),
+                xRadius: 7.5,
+                yRadius: 7.5
+            )
+            NSColor.white.withAlphaComponent(0.92).setStroke()
+            ring.lineWidth = 1.6
+            ring.stroke()
+        }
+    }
+}
+
+final class ClearConfirmCardView: NSView {
+    private let iconView = NSImageView()
+    private let titleLabel = NSTextField(labelWithString: "")
+    private let messageLabel = NSTextField(labelWithString: "")
+    let cancelButton = ClearConfirmButton(style: .neutral, title: "取消")
+    let destructiveButton = ClearConfirmButton(style: .destructive, title: "清空")
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 14
+        layer?.backgroundColor = PinPillTheme.panel.cgColor
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.105).cgColor
+        layer?.shadowColor = NSColor.black.cgColor
+        layer?.shadowOpacity = 0.56
+        layer?.shadowRadius = 18
+        layer?.shadowOffset = CGSize(width: 0, height: -10)
+        layer?.masksToBounds = false
+
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+
+        iconView.image = sfConfirmIcon("trash", size: 15, tint: PinPillTheme.danger)
+        iconView.imageScaling = .scaleProportionallyDown
+        iconView.imageAlignment = .alignCenter
+        iconView.setAccessibilityElement(false)
+        addSubview(iconView)
+
+        titleLabel.font = NSFont.systemFont(ofSize: 13.2, weight: .semibold)
+        titleLabel.textColor = PinPillTheme.ink
+        titleLabel.lineBreakMode = .byTruncatingTail
+        titleLabel.maximumNumberOfLines = 1
+        addSubview(titleLabel)
+
+        messageLabel.font = NSFont.systemFont(ofSize: 10.4, weight: .regular)
+        messageLabel.textColor = PinPillTheme.mutedInk
+        messageLabel.maximumNumberOfLines = 2
+        messageLabel.lineBreakMode = .byWordWrapping
+        messageLabel.cell?.wraps = true
+        messageLabel.cell?.isScrollable = false
+        addSubview(messageLabel)
+
+        addSubview(cancelButton)
+        addSubview(destructiveButton)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(title: String, message: String) {
+        titleLabel.stringValue = title
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineSpacing = 4.2
+        messageLabel.attributedStringValue = NSAttributedString(
+            string: message,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 10.4, weight: .regular),
+                .foregroundColor: PinPillTheme.mutedInk,
+                .paragraphStyle: paragraph
+            ]
+        )
+        setAccessibilityLabel(title)
+    }
+
+    override func layout() {
+        super.layout()
+        layer?.shadowPath = CGPath(
+            roundedRect: bounds,
+            cornerWidth: 14,
+            cornerHeight: 14,
+            transform: nil
+        )
+        iconView.frame = NSRect(x: 15, y: bounds.height - 34, width: 19, height: 19)
+        titleLabel.frame = NSRect(x: 40, y: bounds.height - 34, width: bounds.width - 56, height: 18)
+        messageLabel.frame = NSRect(x: 40, y: 63, width: bounds.width - 56, height: 33)
+        let gap: CGFloat = 8
+        let buttonW = (bounds.width - 32 - gap) / 2
+        cancelButton.frame = NSRect(x: 16, y: 16, width: buttonW, height: 32)
+        destructiveButton.frame = NSRect(x: 16 + buttonW + gap, y: 16, width: buttonW, height: 32)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // Swallow clicks on the card surface so they don't reach the dismiss scrim.
+    }
+}
+
+private func sfConfirmIcon(_ name: String, size: CGFloat, tint: NSColor) -> NSImage {
+    let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
+    let cfg = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
+        .applying(NSImage.SymbolConfiguration(hierarchicalColor: tint))
+    let colored = base.withSymbolConfiguration(cfg) ?? base
+
+    let padding: CGFloat = 2
+    let canvas = NSSize(
+        width: max(1, colored.size.width) + padding * 2,
+        height: max(1, colored.size.height) + padding * 2
+    )
+    return NSImage(size: canvas, flipped: false) { rect in
+        let glyphRect = rect.insetBy(dx: padding, dy: padding)
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.65)
+        shadow.shadowBlurRadius = 1.2
+        shadow.shadowOffset = CGSize(width: 0.3, height: -1.0)
+        NSGraphicsContext.saveGraphicsState()
+        shadow.set()
+        colored.draw(in: glyphRect)
+        NSGraphicsContext.restoreGraphicsState()
+        colored.draw(in: glyphRect)
+        return true
+    }
+}
+
+private final class ClearConfirmFogView: NSView {
+    override var isOpaque: Bool { false }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.setFillColor(confirmRGB(0x32363E, alpha: 0.75).cgColor)
+        ctx.fill(bounds)
+
+        let colors = [
+            confirmRGB(0x848994, alpha: 0.08).cgColor,
+            confirmRGB(0x848994, alpha: 0).cgColor
+        ] as CFArray
+        let locations: [CGFloat] = [0, 0.64]
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let gradient = CGGradient(colorsSpace: space, colors: colors, locations: locations) else {
+            return
+        }
+        let center = CGPoint(x: bounds.midX, y: bounds.height * 0.58)
+        let radiusX = bounds.width * 1.25
+        let radiusY = bounds.height * 0.95
+        ctx.saveGState()
+        ctx.translateBy(x: center.x, y: center.y)
+        ctx.scaleBy(x: 1, y: max(0.01, radiusY / max(1, radiusX)))
+        ctx.drawRadialGradient(
+            gradient,
+            startCenter: .zero,
+            startRadius: 0,
+            endCenter: .zero,
+            endRadius: radiusX,
+            options: []
+        )
+        ctx.restoreGState()
+    }
+}
+
+private final class ClearConfirmBackdropView: NSImageView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+final class ClearConfirmOverlayView: NSView {
+    private let backdropView = ClearConfirmBackdropView()
+    private let fogView = ClearConfirmFogView()
+    let cardView = ClearConfirmCardView(frame: .zero)
+    var onCancel: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        backdropView.imageScaling = .scaleAxesIndependently
+        backdropView.imageAlignment = .alignCenter
+        addSubview(backdropView)
+        addSubview(fogView)
+        addSubview(cardView)
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setBackdropImage(_ image: NSImage?) {
+        backdropView.image = image
+        needsLayout = true
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        backdropView.frame = bounds
+        fogView.frame = bounds
+        let cardSize = NSSize(width: 284, height: 136)
+        cardView.frame = NSRect(
+            x: floor((bounds.width - cardSize.width) / 2),
+            y: floor((bounds.height - cardSize.height) / 2),
+            width: cardSize.width,
+            height: cardSize.height
+        )
+        cardView.layer?.shadowPath = CGPath(
+            roundedRect: cardView.bounds,
+            cornerWidth: 14,
+            cornerHeight: 14,
+            transform: nil
+        )
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onCancel?()
     }
 }
 
@@ -1078,6 +1455,13 @@ final class MenuPopoverController: NSViewController {
     private let favoritesEmptyLabel = NSTextField(labelWithString: "收藏夹是空的")
     private let clearFavoritesBtn = NSButton()
 
+    // In-panel clear confirmation
+    private let clearConfirmOverlay = ClearConfirmOverlayView(frame: .zero)
+    private weak var clearConfirmHiddenView: NSView?
+    private weak var clearConfirmReturnTrigger: NSView?
+    private var clearConfirmKind: ClearConfirmKind?
+    private var clearConfirmKeyMonitor: Any?
+
     private let allInboxScroll = SlimScrollView()
     private let allInboxDoc = FlippedContentView()
     private let allInboxEmptyLabel = NSTextField(labelWithString: "暂存箱是空的")
@@ -1496,6 +1880,7 @@ final class MenuPopoverController: NSViewController {
     }
 
     private func showOnly(_ target: NSView) {
+        dismissClearConfirmation(restoreFocus: false)
         let newH: CGFloat
         if target === onboardingView { newH = onboardingH }
         else if target === dockManagerView { newH = managerH }
@@ -1877,7 +2262,7 @@ final class MenuPopoverController: NSViewController {
         clearInboxBtn.layer?.backgroundColor = NSColor.clear.cgColor
         clearInboxBtn.frame = NSRect(x: w - 36, y: ih - 34, width: 26, height: 26)
         clearInboxBtn.target = self
-        clearInboxBtn.action = #selector(tapClearInbox)
+        clearInboxBtn.action = #selector(tapClearInbox(_:))
         inboxView.addSubview(clearInboxBtn)
         root.addSubview(inboxView)
 
@@ -2118,7 +2503,7 @@ final class MenuPopoverController: NSViewController {
             size: 26,
             symbolSize: 13,
             tint: danger,
-            action: #selector(tapClearRecent)
+            action: #selector(tapClearRecent(_:))
         )
         allRecentView.addSubview(clearRecentBtn)
         allRecentBack.autoresizingMask = [.minYMargin]
@@ -2195,7 +2580,7 @@ final class MenuPopoverController: NSViewController {
         clearFavoritesBtn.layer?.cornerRadius = 6
         clearFavoritesBtn.layer?.backgroundColor = NSColor.clear.cgColor
         clearFavoritesBtn.target = self
-        clearFavoritesBtn.action = #selector(tapClearFavorites)
+        clearFavoritesBtn.action = #selector(tapClearFavorites(_:))
         clearFavoritesBtn.frame = NSRect(x: w - 36, y: fh - 34, width: 26, height: 26)
         favoritesView.addSubview(clearFavoritesBtn)
 
@@ -2256,6 +2641,16 @@ final class MenuPopoverController: NSViewController {
         allInboxRecovery.isHidden = true
         allInboxCard.addSubview(allInboxRecovery)
         root.addSubview(allInboxView)
+
+        clearConfirmOverlay.frame = root.bounds
+        clearConfirmOverlay.autoresizingMask = [.width, .height]
+        clearConfirmOverlay.isHidden = true
+        clearConfirmOverlay.onCancel = { [weak self] in self?.dismissClearConfirmation() }
+        clearConfirmOverlay.cardView.cancelButton.target = self
+        clearConfirmOverlay.cardView.cancelButton.action = #selector(tapClearConfirmCancel)
+        clearConfirmOverlay.cardView.destructiveButton.target = self
+        clearConfirmOverlay.cardView.destructiveButton.action = #selector(tapClearConfirmAccept)
+        root.addSubview(clearConfirmOverlay)
 
         self.view = root
         self.preferredContentSize = NSSize(width: w, height: h)
@@ -2403,6 +2798,32 @@ final class MenuPopoverController: NSViewController {
         showOnly(onboardingView)
     }
 
+    #if PINPILL_PREVIEW_RENDERER
+    @objc private func showRecentClearConfirmForPreview() {
+        navigationStack = [mainView, allRecentView]
+        showOnly(allRecentView)
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        presentClearConfirmation(.recent, returnFocus: nil)
+    }
+
+    @objc private func showInboxClearConfirmForPreview() {
+        navigationStack = [mainView, inboxView]
+        showOnly(inboxView)
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        presentClearConfirmation(.inbox, returnFocus: nil)
+    }
+
+    @objc private func showFavoritesClearConfirmForPreview() {
+        navigationStack = [mainView, favoritesView]
+        showOnly(favoritesView)
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        presentClearConfirmation(.favorites, returnFocus: nil)
+    }
+    #endif
+
     @objc private func tapOnboardingStart() {
         OnboardingState.markCompleted()
         navigationStack = [mainView]
@@ -2419,7 +2840,12 @@ final class MenuPopoverController: NSViewController {
 
     override func viewDidDisappear() {
         super.viewDidDisappear()
+        dismissClearConfirmation(restoreFocus: false)
         stopPolling()
+    }
+
+    deinit {
+        removeClearConfirmKeyMonitor()
     }
 
     private func startPolling() {
@@ -3124,16 +3550,144 @@ final class MenuPopoverController: NSViewController {
         autoSendSwitch.isGranted = approved
     }
 
-    @objc private func tapClearRecent() {
-        let alert = NSAlert()
-        alert.messageText = "清空最近截图？"
-        alert.informativeText = "会删除最近截图缓存及缩略图，暂存箱和收藏夹不受影响。"
-        alert.addButton(withTitle: "清空")
-        alert.addButton(withTitle: "取消")
-        alert.buttons.first?.hasDestructiveAction = true
-        if alert.runModal() == .alertFirstButtonReturn {
-            onAction?("clearCache")
+    private func visiblePanelView() -> NSView? {
+        let candidates = [
+            onboardingView,
+            mainView,
+            inboxView,
+            settingsView,
+            dockManagerView,
+            allRecentView,
+            favoritesView,
+            allInboxView
+        ]
+        if let visible = candidates.first(where: { !$0.isHidden }) {
+            return visible
         }
+        return navigationStack.last
+    }
+
+    private func frostedBackdropImage() -> NSImage? {
+        let bounds = view.bounds
+        guard bounds.width > 0, bounds.height > 0,
+              let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else {
+            return nil
+        }
+        view.cacheDisplay(in: bounds, to: rep)
+        guard let input = CIImage(bitmapImageRep: rep) else { return nil }
+        let extent = input.extent
+        let scale = max(1, CGFloat(rep.pixelsWide) / bounds.width)
+
+        guard let blur = CIFilter(name: "CIGaussianBlur") else { return nil }
+        blur.setValue(input, forKey: kCIInputImageKey)
+        blur.setValue(6.5 * scale, forKey: kCIInputRadiusKey)
+        guard let blurred = blur.outputImage?.cropped(to: extent) else { return nil }
+
+        let dimFilter = CIFilter(name: "CIColorMatrix")
+        dimFilter?.setValue(blurred, forKey: kCIInputImageKey)
+        dimFilter?.setValue(CIVector(x: 0.94, y: 0, z: 0, w: 0), forKey: "inputRVector")
+        dimFilter?.setValue(CIVector(x: 0, y: 0.94, z: 0, w: 0), forKey: "inputGVector")
+        dimFilter?.setValue(CIVector(x: 0, y: 0, z: 0.94, w: 0), forKey: "inputBVector")
+        dimFilter?.setValue(CIVector(x: 0, y: 0, z: 0, w: 1), forKey: "inputAVector")
+        dimFilter?.setValue(CIVector(x: 0, y: 0, z: 0, w: 0), forKey: "inputBiasVector")
+        let filtered = (dimFilter?.outputImage ?? blurred).cropped(to: extent)
+
+        let context = CIContext(options: nil)
+        guard let cgImage = context.createCGImage(filtered, from: extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: bounds.size)
+    }
+
+    private func presentClearConfirmation(_ kind: ClearConfirmKind, returnFocus: NSView?) {
+        guard clearConfirmKind == nil, let visible = visiblePanelView() else { return }
+        let count: Int
+        switch kind {
+        case .recent:
+            count = CacheStore.loadWithStatus().items.count
+        case .inbox:
+            count = InboxStore.load().count
+        case .favorites:
+            count = VaultStore.savedSlices().count
+        }
+        let copy = kind.copy(count: count)
+
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        clearConfirmOverlay.setBackdropImage(frostedBackdropImage())
+        clearConfirmOverlay.cardView.configure(title: copy.title, message: copy.message)
+        clearConfirmOverlay.frame = view.bounds
+        clearConfirmOverlay.needsLayout = true
+        clearConfirmOverlay.layoutSubtreeIfNeeded()
+        clearConfirmOverlay.isHidden = false
+
+        clearConfirmHiddenView = visible
+        visible.isHidden = true
+        clearConfirmKind = kind
+        clearConfirmReturnTrigger = returnFocus
+        installClearConfirmKeyMonitor()
+
+        if let window = view.window {
+            window.recalculateKeyViewLoop()
+            window.makeFirstResponder(clearConfirmOverlay.cardView.cancelButton)
+        }
+    }
+
+    private func dismissClearConfirmation(restoreFocus: Bool = true) {
+        guard clearConfirmKind != nil || !clearConfirmOverlay.isHidden else { return }
+        clearConfirmKind = nil
+        removeClearConfirmKeyMonitor()
+        clearConfirmOverlay.isHidden = true
+        clearConfirmOverlay.setBackdropImage(nil)
+        if let hidden = clearConfirmHiddenView {
+            hidden.isHidden = false
+        }
+        clearConfirmHiddenView = nil
+        let trigger = clearConfirmReturnTrigger
+        clearConfirmReturnTrigger = nil
+
+        guard let window = view.window else { return }
+        window.recalculateKeyViewLoop()
+        if restoreFocus, let trigger, !trigger.isHidden, trigger.window != nil {
+            window.makeFirstResponder(trigger)
+        } else if !restoreFocus {
+            window.makeFirstResponder(nil)
+        }
+    }
+
+    private func installClearConfirmKeyMonitor() {
+        removeClearConfirmKeyMonitor()
+        clearConfirmKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.clearConfirmKind != nil, event.keyCode == 53 else { return event }
+            self.dismissClearConfirmation()
+            return nil
+        }
+    }
+
+    private func removeClearConfirmKeyMonitor() {
+        if let monitor = clearConfirmKeyMonitor {
+            NSEvent.removeMonitor(monitor)
+            clearConfirmKeyMonitor = nil
+        }
+    }
+
+    @objc private func tapClearConfirmCancel() {
+        dismissClearConfirmation()
+    }
+
+    @objc private func tapClearConfirmAccept() {
+        guard let kind = clearConfirmKind else { return }
+        dismissClearConfirmation(restoreFocus: false)
+        switch kind {
+        case .recent:
+            onAction?("clearCache")
+        case .inbox:
+            onAction?("clearInbox")
+        case .favorites:
+            onAction?("clearSaved")
+        }
+    }
+
+    @objc private func tapClearRecent(_ sender: NSButton) {
+        presentClearConfirmation(.recent, returnFocus: sender)
     }
 
     @objc private func tapCapture() { onAction?("capture") }
@@ -3144,34 +3698,12 @@ final class MenuPopoverController: NSViewController {
     @objc private func tapOpenInbox() { onAction?("openInbox") }
     @objc private func tapExportInbox() { onAction?("exportInbox") }
     @objc private func tapCopyMD() { onAction?("copyMD") }
-    @objc private func tapClearInbox() {
-        let count = InboxStore.load().count
-        let alert = NSAlert()
-        alert.messageText = "清空暂存箱？"
-        alert.informativeText = "会删除暂存箱中的 \(count) 条素材，不影响最近截图和收藏夹。"
-        alert.addButton(withTitle: "清空")
-        alert.addButton(withTitle: "取消")
-        alert.buttons.first?.hasDestructiveAction = true
-        if alert.runModal() == .alertFirstButtonReturn {
-            onAction?("clearInbox")
-            refresh()
-            showOnly(inboxView)
-        }
+    @objc private func tapClearInbox(_ sender: NSButton) {
+        presentClearConfirmation(.inbox, returnFocus: sender)
     }
 
-    @objc private func tapClearFavorites() {
-        let count = VaultStore.savedSlices().count
-        let alert = NSAlert()
-        alert.messageText = "清空收藏夹？"
-        alert.informativeText = "会删除收藏夹中的 \(count) 条素材，不影响最近截图和暂存箱。"
-        alert.addButton(withTitle: "清空")
-        alert.addButton(withTitle: "取消")
-        alert.buttons.first?.hasDestructiveAction = true
-        if alert.runModal() == .alertFirstButtonReturn {
-            onAction?("clearSaved")
-            refresh()
-            showOnly(favoritesView)
-        }
+    @objc private func tapClearFavorites(_ sender: NSButton) {
+        presentClearConfirmation(.favorites, returnFocus: sender)
     }
     @objc private func tapOpenSaved() { onAction?("openSaved") }
     @objc private func tapQuit() { onAction?("quit") }

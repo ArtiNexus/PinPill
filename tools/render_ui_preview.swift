@@ -68,6 +68,9 @@ if ProcessInfo.processInfo.environment["PINPILL_PREVIEW_RECOVERY"] == "1" {
     render("04-inbox.png", invoke: "showInboxSheet")
     render("06-favorites.png", invoke: "showFavorites")
     render("07-dock-manager.png", invoke: "showDockManager")
+    render("08-clear-recent.png", invoke: "showRecentClearConfirmForPreview")
+    render("09-clear-inbox.png", invoke: "showInboxClearConfirmForPreview")
+    render("10-clear-favorites.png", invoke: "showFavoritesClearConfirmForPreview")
 }
 
 controller.viewDidDisappear()
