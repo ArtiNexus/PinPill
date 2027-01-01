@@ -99,7 +99,7 @@ final class PermissionStatusButton: NSButton {
         fatalError("init(coder:) has not been implemented")
     }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: 72, height: 26) }
+    override var intrinsicContentSize: NSSize { NSSize(width: 64, height: 22) }
 
     override func becomeFirstResponder() -> Bool {
         keyboardFocusVisible = !isPointerFocusEvent(NSApp.currentEvent)
@@ -158,14 +158,29 @@ final class PermissionStatusButton: NSButton {
             path.lineWidth = 1
             path.stroke()
 
-            let dot = NSBezierPath(ovalIn: NSRect(x: 11, y: (bounds.height - 6) / 2, width: 6, height: 6))
+            let text = "已授权"
+            let font = NSFont.systemFont(ofSize: 9.8, weight: .semibold)
+            let textSize = (text as NSString).size(withAttributes: [.font: font])
+            let groupWidth = 5 + 4 + textSize.width
+            let startX = (bounds.width - groupWidth) / 2
+            let dot = NSBezierPath(ovalIn: NSRect(
+                x: startX,
+                y: (bounds.height - 5) / 2,
+                width: 5,
+                height: 5
+            ))
             PinPillTheme.toastSuccess.setFill()
             dot.fill()
 
-            drawCentered(
-                "已授权",
-                in: NSRect(x: 7, y: 0, width: bounds.width - 7, height: bounds.height),
-                color: PinPillTheme.ink
+            (text as NSString).draw(
+                at: CGPoint(
+                    x: startX + 9,
+                    y: bounds.midY - textSize.height / 2
+                ),
+                withAttributes: [
+                    .font: font,
+                    .foregroundColor: PinPillTheme.ink,
+                ]
             )
         } else {
             let fill: NSColor
@@ -201,7 +216,7 @@ final class PermissionStatusButton: NSButton {
     }
 
     private func drawCentered(_ text: String, in rect: NSRect, color: NSColor) {
-        let font = NSFont.systemFont(ofSize: 10.6, weight: .semibold)
+        let font = NSFont.systemFont(ofSize: 9.8, weight: .semibold)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: color
@@ -833,6 +848,141 @@ final class ClosureButton: NSButton {
     }
 }
 
+private final class CompactOnboardingSceneView: NSView {
+    private let lineWidths: [CGFloat] = [0.94, 0.82, 0.71, 0.58]
+    private let symbols = [
+        "clipboard",
+        "paperplane",
+        "bookmark",
+        "tray",
+        "slider.horizontal.3",
+    ]
+
+    override func draw(_ dirtyRect: NSRect) {
+        let bounds = self.bounds
+        let backgroundPath = NSBezierPath(
+            roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+            xRadius: 8,
+            yRadius: 8
+        )
+        NSColor(srgbRed: 0.067, green: 0.078, blue: 0.098, alpha: 1).setFill()
+        backgroundPath.fill()
+        NSColor.white.withAlphaComponent(0.055).setStroke()
+        backgroundPath.lineWidth = 1
+        backgroundPath.stroke()
+
+        let pageLeft: CGFloat = 14
+        let pageWidth: CGFloat = 132
+        for index in 0..<16 {
+            let width = pageWidth * lineWidths[index % lineWidths.count]
+            let top = 12 + CGFloat(index) * 8
+            let rect = NSRect(
+                x: pageLeft,
+                y: bounds.height - top - 4,
+                width: width,
+                height: 4
+            )
+            NSColor.white.withAlphaComponent(0.10).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2).fill()
+        }
+
+        let selection = NSRect(
+            x: 18,
+            y: bounds.height - 34 - 70,
+            width: 126,
+            height: 70
+        )
+        NSColor(srgbRed: 0.02, green: 0.025, blue: 0.035, alpha: 0.22).setFill()
+        NSBezierPath(rect: bounds).fill()
+        // Restore the selected rows above the veil.
+        NSGraphicsContext.saveGraphicsState()
+        let clipPath = NSBezierPath(rect: selection)
+        clipPath.addClip()
+        NSColor(srgbRed: 0.067, green: 0.078, blue: 0.098, alpha: 1).setFill()
+        NSBezierPath(rect: selection).fill()
+        for index in 0..<16 {
+            let width = pageWidth * lineWidths[index % lineWidths.count]
+            let top = 12 + CGFloat(index) * 8
+            let rect = NSRect(x: pageLeft, y: bounds.height - top - 4, width: width, height: 4)
+            NSColor.white.withAlphaComponent(0.12).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let selectionPath = NSBezierPath(rect: selection)
+        selectionPath.lineWidth = 1.5
+        PinPillTheme.amber.setStroke()
+        selectionPath.stroke()
+        PinPillTheme.amber.setFill()
+        NSBezierPath(rect: NSRect(x: selection.minX - 3, y: selection.maxY - 4, width: 7, height: 7)).fill()
+        let bottomHandle = NSRect(x: selection.maxX - 4, y: selection.minY - 3, width: 7, height: 7)
+        NSBezierPath(rect: bottomHandle).fill()
+
+        let keyRect = NSRect(x: bounds.maxX - 52, y: bounds.maxY - 28, width: 40, height: 16)
+        let keyPath = NSBezierPath(roundedRect: keyRect, xRadius: 5, yRadius: 5)
+        NSColor.black.withAlphaComponent(0.20).setFill()
+        keyPath.fill()
+        NSColor.white.withAlphaComponent(0.10).setStroke()
+        keyPath.lineWidth = 1
+        keyPath.stroke()
+        let keyText = "⌘ ⇧ 2" as NSString
+        let keyAttrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 8.2, weight: .semibold),
+            .foregroundColor: NSColor(srgbRed: 0.62, green: 0.64, blue: 0.68, alpha: 1),
+        ]
+        let keySize = keyText.size(withAttributes: keyAttrs)
+        keyText.draw(
+            at: CGPoint(
+                x: keyRect.midX - keySize.width / 2,
+                y: keyRect.midY - keySize.height / 2
+            ),
+            withAttributes: keyAttrs
+        )
+
+        let dockWidth: CGFloat = 150
+        let dockRect = NSRect(x: bounds.maxX - dockWidth - 12, y: 13, width: dockWidth, height: 34)
+        let dockPath = NSBezierPath(roundedRect: dockRect, xRadius: 17, yRadius: 17)
+        NSColor(srgbRed: 0.035, green: 0.043, blue: 0.055, alpha: 0.95).setFill()
+        dockPath.fill()
+        NSColor.white.withAlphaComponent(0.13).setStroke()
+        dockPath.lineWidth = 1
+        dockPath.stroke()
+
+        let nodeSize: CGFloat = 22
+        let nodeGap: CGFloat = 6
+        var nodeX = dockRect.minX + 8
+        for (index, symbolName) in symbols.enumerated() {
+            let nodeRect = NSRect(
+                x: nodeX,
+                y: dockRect.midY - nodeSize / 2,
+                width: nodeSize,
+                height: nodeSize
+            )
+            let node = NSBezierPath(ovalIn: nodeRect)
+            if index == 1 {
+                PinPillTheme.amber.setFill()
+            } else {
+                NSColor(srgbRed: 0.137, green: 0.157, blue: 0.196, alpha: 1).setFill()
+            }
+            node.fill()
+            if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) {
+                let tint: NSColor = index == 1 ? PinPillTheme.amberInk : PinPillTheme.iconPearl
+                let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
+                    .applying(NSImage.SymbolConfiguration(hierarchicalColor: tint))
+                let configured = symbol.withSymbolConfiguration(cfg) ?? symbol
+                let symbolRect = NSRect(
+                    x: nodeRect.midX - configured.size.width / 2,
+                    y: nodeRect.midY - configured.size.height / 2,
+                    width: configured.size.width,
+                    height: configured.size.height
+                )
+                configured.draw(in: symbolRect)
+            }
+            nodeX += nodeSize + nodeGap
+        }
+    }
+}
+
 final class MenuPopoverController: NSViewController {
     var onAction: ((String) -> Void)?
     var onCopyRecent: ((CaptureBundle) -> Void)?
@@ -868,12 +1018,14 @@ final class MenuPopoverController: NSViewController {
     private let allRecentRecovery = NSView()
 
     private let inboxGrid = FlippedContentView()
+    private let inboxScroll = SlimScrollView()
     private let inboxEmptyLabel = NSTextField(labelWithString: "暂存箱是空的")
     private let inboxRecovery = NSView()
     private let inboxPackBtn = ColorHoverButton(frame: .zero)
     private let clearInboxBtn = NSButton()
 
     private let favoritesGrid = FlippedContentView()
+    private let favoritesScroll = SlimScrollView()
     private let favoritesEmptyLabel = NSTextField(labelWithString: "收藏夹是空的")
 
     private let allInboxScroll = SlimScrollView()
@@ -1063,10 +1215,10 @@ final class MenuPopoverController: NSViewController {
         makeIconBtn(
             "chevron.left",
             tooltip: tooltip,
-            x: 18,
+            x: 6,
             y: y,
-            size: 28,
-            symbolSize: 13.5,
+            size: 26,
+            symbolSize: 13,
             tint: PinPillTheme.iconPearl,
             bg: .clear,
             action: action
@@ -1220,38 +1372,31 @@ final class MenuPopoverController: NSViewController {
     }
 
     private func mainHeight(for itemCount: Int) -> CGFloat {
-        let contentHeight: CGFloat = itemCount == 0 ? 72 : CGFloat(itemCount) * rowPitch
-        return 132 + contentHeight + 18
+        compactH
     }
 
     private func inboxPanelHeight(for itemCount: Int) -> CGFloat {
-        guard itemCount > 0 else { return 176 }
-        let displayed = min(itemCount, 8) + (itemCount > 8 ? 1 : 0)
-        let gridH = gridHeight(forDisplayed: displayed)
-        return 62 + gridH + 12 + 40 + 18
+        inboxH
     }
 
     private func favoritesPanelHeight(for itemCount: Int) -> CGFloat {
-        guard itemCount > 0 else { return 176 }
-        let gridH = gridHeight(forDisplayed: min(itemCount, 9))
-        return 62 + gridH + 18
+        favoritesH
     }
 
     private func scrollingPanelHeight(for itemCount: Int) -> CGFloat {
-        guard itemCount > 0 else { return 152 }
-        return 62 + min(CGFloat(itemCount) * rowPitch, rowPitch * 6) + 18
+        allRecentH
     }
 
-    private let rowPitch: CGFloat = 48
-    private let panelW: CGFloat = 400
-    private let compactH: CGFloat = 294
-    private let onboardingH: CGFloat = 370
-    private let settingsH: CGFloat = 448
-    private let inboxH: CGFloat = 500
-    private let favoritesH: CGFloat = 404
-    private let allInboxH: CGFloat = 368
-    private let managerH: CGFloat = 464
-    private let allRecentH: CGFloat = 368
+    private let rowPitch: CGFloat = 36
+    private let panelW: CGFloat = 328
+    private let compactH: CGFloat = 212
+    private let onboardingH: CGFloat = 256
+    private let settingsH: CGFloat = 324
+    private let inboxH: CGFloat = 282
+    private let favoritesH: CGFloat = 272
+    private let allInboxH: CGFloat = 272
+    private let managerH: CGFloat = 346
+    private let allRecentH: CGFloat = 272
     var onResize: ((NSSize) -> Void)?
 
     private func loadOrbIcon(for act: RouteAction) -> NSImage {
@@ -1321,7 +1466,7 @@ final class MenuPopoverController: NSViewController {
             settingsView.frame = NSRect(origin: .zero, size: newSize)
         } else if target === dockManagerView {
             dockManagerView.frame = NSRect(origin: .zero, size: newSize)
-            dockListStack.frame = NSRect(x: 18, y: 16, width: panelW - 36, height: managerH - 68)
+            dockListStack.frame = NSRect(x: 10, y: 10, width: panelW - 20, height: managerH - 52)
             rebuildDockManagerRows()
         } else if target === mainView {
             mainView.frame = NSRect(origin: .zero, size: newSize)
@@ -1348,9 +1493,9 @@ final class MenuPopoverController: NSViewController {
             rebuildAllInboxList()
         } else if target === allRecentView {
             allRecentView.frame = NSRect(origin: .zero, size: newSize)
-            let cardW = panelW - 36
-            let cardH = newH - 80
-            allRecentCard.frame = NSRect(x: 18, y: 18, width: cardW, height: cardH)
+            let cardW = panelW - 20
+            let cardH = newH - 54
+            allRecentCard.frame = NSRect(x: 10, y: 10, width: cardW, height: cardH)
             allRecentScroll.frame = allRecentCard.bounds
             allRecentEmptyLabel.frame = NSRect(x: 0, y: (cardH - 20) / 2, width: cardW, height: 20)
             allRecentRecovery.frame = NSRect(
@@ -1397,7 +1542,7 @@ final class MenuPopoverController: NSViewController {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         root.appearance = NSAppearance(named: .darkAqua)
         root.wantsLayer = true
-        root.layer?.cornerRadius = 12
+        root.layer?.cornerRadius = 10
         root.layer?.masksToBounds = true
         root.layer?.backgroundColor = panelBG.cgColor
         root.layer?.borderWidth = 1
@@ -1406,57 +1551,18 @@ final class MenuPopoverController: NSViewController {
         // ==================== 0. FIRST-RUN GUIDE ====================
         onboardingView.frame = NSRect(x: 0, y: 0, width: w, height: onboardingH)
         onboardingView.isHidden = true
-        let guideMark = makeBrandMark(x: 20, y: onboardingH - 51, size: 22)
+        let guideMark = makeBrandMark(x: 10, y: onboardingH - 31, size: 18)
         onboardingView.addSubview(guideMark)
         let guideTitle = NSTextField(labelWithString: "开始使用 PinPill")
-        guideTitle.font = NSFont.systemFont(ofSize: 15.5, weight: .semibold)
+        guideTitle.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         guideTitle.textColor = ink
-        guideTitle.frame = NSRect(x: 50, y: onboardingH - 45, width: 220, height: 20)
+        guideTitle.frame = NSRect(x: 36, y: onboardingH - 31, width: 220, height: 18)
         onboardingView.addSubview(guideTitle)
-        let guideSub = NSTextField(labelWithString: "按 ⌘ ⇧ 2 定格屏幕，框选要留下的部分。")
-        guideSub.font = NSFont.systemFont(ofSize: 11.2, weight: .regular)
-        guideSub.textColor = mutedInk
-        guideSub.frame = NSRect(x: 20, y: onboardingH - 78, width: w - 40, height: 17)
-        onboardingView.addSubview(guideSub)
 
-        let guideCard = NSView(frame: NSRect(x: 18, y: 104, width: w - 36, height: 156))
-        guideCard.wantsLayer = true
-        guideCard.layer?.cornerRadius = 8
-        guideCard.layer?.masksToBounds = true
-        guideCard.layer?.backgroundColor = groupBG.cgColor
-        guideCard.layer?.borderWidth = 1
-        guideCard.layer?.borderColor = NSColor.white.withAlphaComponent(0.055).cgColor
-        onboardingView.addSubview(guideCard)
-
-        guideCard.addSubview(
-            makeOnboardingRow(
-                symbol: "rectangle.stack",
-                title: "最近截图",
-                detail: "临时记录，自动滚动替换",
-                y: 104,
-                width: guideCard.bounds.width
-            )
+        let guideScene = CompactOnboardingSceneView(
+            frame: NSRect(x: 10, y: 60, width: w - 20, height: 150)
         )
-        guideCard.addSubview(makeGuideDivider(y: 104, width: guideCard.bounds.width))
-        guideCard.addSubview(
-            makeOnboardingRow(
-                symbol: "tray",
-                title: "暂存箱",
-                detail: "本次任务的多条素材，打包发给 AI",
-                y: 52,
-                width: guideCard.bounds.width
-            )
-        )
-        guideCard.addSubview(makeGuideDivider(y: 52, width: guideCard.bounds.width))
-        guideCard.addSubview(
-            makeOnboardingRow(
-                symbol: "bookmark",
-                title: "收藏夹",
-                detail: "值得长期保留的切片",
-                y: 0,
-                width: guideCard.bounds.width
-            )
-        )
+        onboardingView.addSubview(guideScene)
 
         let guideStart = NSButton(title: "  开始划选", target: self, action: #selector(tapOnboardingStart))
         guideStart.image = sfIcon(
@@ -1470,7 +1576,7 @@ final class MenuPopoverController: NSViewController {
         guideStart.alignment = .center
         guideStart.isBordered = false
         guideStart.wantsLayer = true
-        let guideFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        let guideFont = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
         guideStart.font = guideFont
         guideStart.attributedTitle = NSAttributedString(
             string: "  开始划选",
@@ -1480,54 +1586,59 @@ final class MenuPopoverController: NSViewController {
             ]
         )
         guideStart.contentTintColor = PinPillTheme.primaryActionForeground
-        guideStart.layer?.cornerRadius = 8
+        guideStart.layer?.cornerRadius = 9
         guideStart.layer?.backgroundColor = amber.cgColor
         guideStart.focusRingType = .exterior
-        guideStart.frame = NSRect(x: 18, y: 26, width: 230, height: 40)
+        guideStart.frame = NSRect(x: 10, y: 10, width: w - 116, height: 38)
         guideStart.setAccessibilityLabel("开始划选，Command Shift 2")
         guideStart.setAccessibilityHelp("关闭引导并立即定格当前屏幕")
         onboardingView.addSubview(guideStart)
         onboardingPrimaryRef = guideStart
 
-        let guideLater = NSButton(title: "稍后", target: self, action: #selector(tapOnboardingDone))
+        let guideLater = NSButton(title: "关闭", target: self, action: #selector(tapOnboardingDone))
         guideLater.isBordered = false
         guideLater.wantsLayer = true
-        guideLater.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        let laterFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        guideLater.font = laterFont
+        guideLater.attributedTitle = NSAttributedString(
+            string: "关闭",
+            attributes: [.font: laterFont, .foregroundColor: ink]
+        )
         guideLater.contentTintColor = ink
-        guideLater.layer?.cornerRadius = 8
+        guideLater.layer?.cornerRadius = 9
         guideLater.layer?.backgroundColor = groupBG.cgColor
         guideLater.layer?.borderWidth = 1
         guideLater.layer?.borderColor = NSColor.white.withAlphaComponent(0.07).cgColor
         guideLater.focusRingType = .exterior
-        guideLater.frame = NSRect(x: 254, y: 26, width: 128, height: 40)
-        guideLater.setAccessibilityLabel("稍后，进入主面板")
+        guideLater.frame = NSRect(x: w - 98, y: 10, width: 88, height: 38)
+        guideLater.setAccessibilityLabel("关闭，进入主面板")
         onboardingView.addSubview(guideLater)
         root.addSubview(onboardingView)
 
         // ==================== 1. MAIN VIEW ====================
         mainView.frame = NSRect(x: 0, y: 0, width: w, height: h)
-        let brandMark = makeBrandMark(x: 18, y: h - 43, size: 20)
+        let brandMark = makeBrandMark(x: 10, y: h - 29, size: 16)
         mainView.addSubview(brandMark)
 
         let brand = NSTextField(labelWithString: "PinPill")
-        brand.font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
+        brand.font = NSFont.systemFont(ofSize: 13.7, weight: .semibold)
         brand.textColor = ink
-        brand.frame = NSRect(x: 45, y: h - 42, width: 140, height: 18)
+        brand.frame = NSRect(x: 33, y: h - 29, width: 140, height: 18)
         mainView.addSubview(brand)
 
-        let settingsBtn = makeIconBtn("gearshape", tooltip: "设置", x: w - 50, y: h - 50, size: 32, action: #selector(showSettings))
+        let settingsBtn = makeIconBtn("gearshape", tooltip: "设置", x: w - 36, y: h - 34, size: 26, symbolSize: 13, action: #selector(showSettings))
         mainView.addSubview(settingsBtn)
 
-        let favoritesBtn = makeIconBtn("bookmark", tooltip: "收藏夹", x: w - 88, y: h - 50, size: 32, action: #selector(showFavorites))
+        let favoritesBtn = makeIconBtn("bookmark", tooltip: "收藏夹", x: w - 62, y: h - 34, size: 26, symbolSize: 13, action: #selector(showFavorites))
         mainView.addSubview(favoritesBtn)
 
-        let inboxBtn = makeIconBtn("tray", tooltip: "暂存箱", x: w - 126, y: h - 50, size: 32, action: #selector(showInboxSheet))
+        let inboxBtn = makeIconBtn("tray", tooltip: "暂存箱", x: w - 88, y: h - 34, size: 26, symbolSize: 13, action: #selector(showInboxSheet))
         inboxIconButton = inboxBtn
         inboxBadge.frame = NSRect(
-            x: inboxBtn.frame.maxX - 14,
-            y: inboxBtn.frame.maxY - 14,
-            width: 14,
-            height: 14
+            x: inboxBtn.frame.maxX - 13,
+            y: inboxBtn.frame.maxY - 13,
+            width: 13,
+            height: 13
         )
         inboxBadge.countText = "0"
         inboxBadge.setAccessibilityElement(true)
@@ -1535,45 +1646,45 @@ final class MenuPopoverController: NSViewController {
         mainView.addSubview(inboxBtn)
         mainView.addSubview(inboxBadge)
 
-        let capture = PressableCardView(frame: NSRect(x: 18, y: h - 100, width: w - 36, height: 42))
+        let capture = PressableCardView(frame: NSRect(x: 10, y: h - 73, width: w - 20, height: 34))
         capture.wantsLayer = true
-        capture.layer?.cornerRadius = 7
+        capture.layer?.cornerRadius = 9
         capture.layer?.backgroundColor = amber.cgColor
         capture.layer?.shadowColor = NSColor.black.cgColor
-        capture.layer?.shadowRadius = 4
-        capture.layer?.shadowOffset = CGSize(width: 0, height: -2)
-        capture.overlayCornerRadius = 7
+        capture.layer?.shadowRadius = 3
+        capture.layer?.shadowOffset = CGSize(width: 0, height: -1.5)
+        capture.overlayCornerRadius = 9
         capture.idleShadowOpacity = 0.18
         capture.hoverShadowOpacity = 0.38
         capture.pressedShadowOpacity = 0.08
         capture.hoverTint = amberDeep
         capture.pressedTint = PinPillTheme.amberSwitch
-        let capIcon = NSImageView(frame: NSRect(x: 14, y: 12, width: 18, height: 18))
+        let capIcon = NSImageView(frame: NSRect(x: 9, y: 9.5, width: 15, height: 15))
         capIcon.image = sfIcon(
             "viewfinder",
-            size: 17,
+            size: 14,
             tint: PinPillTheme.primaryActionForeground,
             relief: true
         )
         capture.addSubview(capIcon)
         let capLabel = NSTextField(labelWithString: "划选区域")
-        capLabel.font = NSFont.systemFont(ofSize: 14, weight: .bold)
+        capLabel.font = NSFont.systemFont(ofSize: 13.7, weight: .bold)
         capLabel.textColor = PinPillTheme.primaryActionForeground
-        capLabel.frame = NSRect(x: 42, y: 12, width: 62, height: 18)
+        capLabel.frame = NSRect(x: 31, y: 8.5, width: 62, height: 17)
         capture.addSubview(capLabel)
         let capHint = NSTextField(labelWithString: "框选后发送给 AI")
-        capHint.font = NSFont.systemFont(ofSize: 10.0, weight: .medium)
+        capHint.font = NSFont.systemFont(ofSize: 9.2, weight: .medium)
         capHint.textColor = PinPillTheme.primaryActionSecondaryForeground
-        capHint.frame = NSRect(x: 110, y: 13.5, width: 84, height: 15)
+        capHint.frame = NSRect(x: 99, y: 10.5, width: 92, height: 13)
         capture.addSubview(capHint)
         let capKey = ShortcutClusterView(
             symbols: ["⌘", "⇧", "2"],
-            inkHeight: 8,
+            inkHeight: 7.2,
             gapRatio: 0.5
         )
         capKey.frame = NSRect(
-            x: capture.bounds.width - 22 - capKey.clusterWidth,
-            y: 12,
+            x: capture.bounds.width - 9 - capKey.clusterWidth,
+            y: 8,
             width: capKey.clusterWidth,
             height: 18
         )
@@ -1585,9 +1696,9 @@ final class MenuPopoverController: NSViewController {
         captureCardRef = capture
 
         let recentTitle = NSTextField(labelWithString: "最近截图")
-        recentTitle.font = NSFont.systemFont(ofSize: 10.8, weight: .semibold)
+        recentTitle.font = NSFont.systemFont(ofSize: 9.2, weight: .semibold)
         recentTitle.textColor = mutedInk
-        recentTitle.frame = NSRect(x: 20, y: h - 126, width: 100, height: 16)
+        recentTitle.frame = NSRect(x: 11, y: h - 91, width: 90, height: 13)
         mainView.addSubview(recentTitle)
 
         viewAllRecentBtn.title = "更多"
@@ -1596,29 +1707,28 @@ final class MenuPopoverController: NSViewController {
         viewAllRecentBtn.isBordered = false
         viewAllRecentBtn.focusRingType = .exterior
         viewAllRecentBtn.alignment = .right
-        viewAllRecentBtn.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+        viewAllRecentBtn.font = NSFont.systemFont(ofSize: 9.2, weight: .medium)
         viewAllRecentBtn.attributedTitle = NSAttributedString(
             string: "更多",
-            attributes: [.font: NSFont.systemFont(ofSize: 10.5, weight: .medium), .foregroundColor: mutedInk]
+            attributes: [.font: NSFont.systemFont(ofSize: 9.2, weight: .medium), .foregroundColor: mutedInk]
         )
-        viewAllRecentBtn.frame = NSRect(x: w - 62, y: h - 129, width: 44, height: 20)
+        viewAllRecentBtn.frame = NSRect(x: w - 48, y: h - 93, width: 38, height: 18)
         mainView.addSubview(viewAllRecentBtn)
 
-        recentCard.frame = NSRect(x: 18, y: 18, width: w - 36, height: 147)
+        recentCard.frame = NSRect(x: 10, y: 12, width: w - 20, height: 108)
         recentCard.wantsLayer = true
-        recentCard.layer?.cornerRadius = 8
+        recentCard.layer?.cornerRadius = 0
         recentCard.layer?.masksToBounds = true
-        recentCard.layer?.backgroundColor = listBG.cgColor
-        recentCard.layer?.borderWidth = 1
-        recentCard.layer?.borderColor = NSColor.white.withAlphaComponent(0.055).cgColor
+        recentCard.layer?.backgroundColor = NSColor.clear.cgColor
+        recentCard.layer?.borderWidth = 0
         mainView.addSubview(recentCard)
 
-        recentEmptyLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        recentEmptyLabel.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         recentEmptyLabel.textColor = subtleInk
         recentEmptyLabel.alignment = .center
-        recentEmptyLabel.frame = NSRect(x: 0, y: 0, width: w - 36, height: 20)
+        recentEmptyLabel.frame = NSRect(x: 0, y: 0, width: w - 20, height: 20)
         recentCard.addSubview(recentEmptyLabel)
-        recentRecovery.frame = NSRect(x: 0, y: 0, width: w - 36, height: 28)
+        recentRecovery.frame = NSRect(x: 0, y: 0, width: w - 20, height: 28)
         recentRecovery.isHidden = true
         recentCard.addSubview(recentRecovery)
         [brandMark, brand, settingsBtn, favoritesBtn, inboxBtn, inboxBadge, capture, recentTitle, viewAllRecentBtn, recentCard].forEach {
@@ -1626,45 +1736,48 @@ final class MenuPopoverController: NSViewController {
         }
         root.addSubview(mainView)
 
-        // ==================== 2. INBOX NINE-GRID ====================
+        // ==================== 2. INBOX COMPACT LIST ====================
         let ih = inboxH
         inboxView.frame = NSRect(x: 0, y: 0, width: w, height: ih)
         inboxView.isHidden = true
 
-        let inboxBack = makeBackButton(tooltip: "返回", y: ih - 44, action: #selector(goBack))
+        let inboxBack = makeBackButton(tooltip: "返回", y: ih - 34, action: #selector(goBack))
         inboxView.addSubview(inboxBack)
         let inbHead = NSTextField(labelWithString: "暂存箱")
-        inbHead.font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
+        inbHead.font = NSFont.systemFont(ofSize: 13.7, weight: .semibold)
         inbHead.textColor = ink
-        inbHead.frame = NSRect(x: 56, y: ih - 44, width: 190, height: 20)
+        inbHead.alignment = .center
+        inbHead.frame = NSRect(x: 64, y: ih - 34, width: w - 128, height: 26)
         inboxView.addSubview(inbHead)
         inboxBack.autoresizingMask = [.minYMargin]
         inbHead.autoresizingMask = [.minYMargin]
 
-        inboxGrid.frame = NSRect(x: 18, y: ih - 350, width: w - 36, height: 284)
-        inboxGrid.wantsLayer = true
-        inboxGrid.layer?.masksToBounds = false
-        inboxGrid.layer?.backgroundColor = NSColor.clear.cgColor
-        inboxGrid.layer?.borderWidth = 0
-        inboxView.addSubview(inboxGrid)
+        inboxScroll.frame = NSRect(x: 10, y: 56, width: w - 20, height: 182)
+        inboxScroll.drawsBackground = false
+        inboxScroll.borderType = .noBorder
+        inboxScroll.hasVerticalScroller = false
+        inboxScroll.contentView.drawsBackground = false
+        inboxScroll.documentView = inboxGrid
+        inboxScroll.autoresizingMask = [.width, .height]
+        inboxView.addSubview(inboxScroll)
 
-        inboxEmptyLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        inboxEmptyLabel.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         inboxEmptyLabel.textColor = subtleInk
         inboxEmptyLabel.alignment = .center
-        inboxEmptyLabel.frame = NSRect(x: 0, y: 70, width: w - 36, height: 20)
-        inboxGrid.addSubview(inboxEmptyLabel)
-        inboxRecovery.frame = NSRect(x: 0, y: 42, width: w - 36, height: 28)
+        inboxEmptyLabel.frame = NSRect(x: 10, y: 86, width: w - 20, height: 18)
+        inboxView.addSubview(inboxEmptyLabel)
+        inboxRecovery.frame = NSRect(x: 10, y: 52, width: w - 20, height: 28)
         inboxRecovery.isHidden = true
-        inboxGrid.addSubview(inboxRecovery)
+        inboxView.addSubview(inboxRecovery)
 
         inboxPackBtn.title = "  打包发给 AI"
-        inboxPackBtn.image = paperPlaneTrailIcon(size: 18, tint: PinPillTheme.primaryActionForeground)
+        inboxPackBtn.image = paperPlaneTrailIcon(size: 15, tint: PinPillTheme.primaryActionForeground)
         inboxPackBtn.imagePosition = .imageLeft
         inboxPackBtn.imageHugsTitle = true
         inboxPackBtn.isBordered = false
         inboxPackBtn.focusRingType = .exterior
         inboxPackBtn.wantsLayer = true
-        let packFont = NSFont.systemFont(ofSize: 12.5, weight: .bold)
+        let packFont = NSFont.systemFont(ofSize: 11.5, weight: .bold)
         inboxPackBtn.font = packFont
         inboxPackBtn.attributedTitle = NSAttributedString(
             string: "  打包发给 AI",
@@ -1674,39 +1787,38 @@ final class MenuPopoverController: NSViewController {
             ]
         )
         inboxPackBtn.contentTintColor = PinPillTheme.primaryActionForeground
-        inboxPackBtn.layer?.cornerRadius = 7
+        inboxPackBtn.layer?.cornerRadius = 9
         inboxPackBtn.normalBackground = amber
         inboxPackBtn.hoverBackground = amberDeep
         inboxPackBtn.pressedBackground = PinPillTheme.amberSwitch
         inboxPackBtn.target = self
         inboxPackBtn.action = #selector(tapExportInbox)
-        let gridWidth = CGFloat(GridMetrics.columns) * GridMetrics.cellWidth
-            + CGFloat(GridMetrics.columns - 1) * GridMetrics.gap
-        let actionX = (w - gridWidth) / 2
+        let actionWidth: CGFloat = 284
+        let actionX = (w - actionWidth) / 2
         clearInboxBtn.frame = NSRect(
             x: actionX,
-            y: 18,
-            width: GridMetrics.cellWidth,
-            height: 40
+            y: 10,
+            width: 88,
+            height: 36
         )
         inboxPackBtn.frame = NSRect(
-            x: actionX + GridMetrics.cellWidth + GridMetrics.gap,
-            y: 18,
-            width: gridWidth - GridMetrics.cellWidth - GridMetrics.gap,
-            height: 40
+            x: actionX + 98,
+            y: 10,
+            width: 186,
+            height: 36
         )
         inboxView.addSubview(inboxPackBtn)
 
         clearInboxBtn.title = "  清空"
-        clearInboxBtn.image = sfIcon("trash", size: IconMetrics.compact, tint: danger, relief: true)
+        clearInboxBtn.image = sfIcon("trash", size: 12.5, tint: danger, relief: true)
         clearInboxBtn.imagePosition = .imageLeft
         clearInboxBtn.imageHugsTitle = true
         clearInboxBtn.isBordered = false
         clearInboxBtn.focusRingType = .exterior
         clearInboxBtn.wantsLayer = true
-        clearInboxBtn.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        clearInboxBtn.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
         clearInboxBtn.contentTintColor = danger
-        clearInboxBtn.layer?.cornerRadius = 7
+        clearInboxBtn.layer?.cornerRadius = 9
         clearInboxBtn.layer?.backgroundColor = dangerSurface.cgColor
         clearInboxBtn.layer?.borderWidth = 1
         clearInboxBtn.layer?.borderColor = dangerBorder.cgColor
@@ -1720,145 +1832,149 @@ final class MenuPopoverController: NSViewController {
         settingsView.frame = NSRect(x: 0, y: 0, width: w, height: sh)
         settingsView.isHidden = true
 
-        settingsView.addSubview(makeBackButton(tooltip: "返回", y: sh - 44, action: #selector(goBack)))
+        settingsView.addSubview(makeBackButton(tooltip: "返回", y: sh - 34, action: #selector(goBack)))
         let setTitle = NSTextField(labelWithString: "设置")
-        setTitle.font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
+        setTitle.font = NSFont.systemFont(ofSize: 13.7, weight: .semibold)
         setTitle.textColor = ink
-        setTitle.frame = NSRect(x: 56, y: sh - 44, width: 120, height: 20)
+        setTitle.alignment = .center
+        setTitle.frame = NSRect(x: 64, y: sh - 34, width: w - 128, height: 26)
         settingsView.addSubview(setTitle)
 
-        func makeInsetCard(y: CGFloat, height: CGFloat) -> NSView {
-            let v = NSView(frame: NSRect(x: 18, y: y, width: w - 36, height: height))
-            v.wantsLayer = true
-            v.layer?.cornerRadius = 8
-            v.layer?.masksToBounds = true
-            v.layer?.backgroundColor = groupBG.cgColor
-            v.layer?.borderWidth = 1
-            v.layer?.borderColor = NSColor.white.withAlphaComponent(0.055).cgColor
-            return v
+        let settingsRowH: CGFloat = 37
+        let groupW = w - 20
+        let permCard = NSView(frame: NSRect(x: 10, y: 171, width: groupW, height: settingsRowH * 3))
+        let navCard = NSView(frame: NSRect(x: 10, y: 60, width: groupW, height: settingsRowH * 3))
+        let permissionActionW: CGFloat = 64
+        let permW = permCard.bounds.width
+        let navW = navCard.bounds.width
+
+        func makeSettingsTile(y: CGFloat, icon: NSImageView) -> NSView {
+            let tile = NSView(frame: NSRect(x: 4, y: y + (settingsRowH - 32) / 2, width: 32, height: 32))
+            icon.frame = NSRect(x: 4, y: 4, width: 24, height: 24)
+            icon.imageScaling = .scaleProportionallyDown
+            icon.imageAlignment = .alignCenter
+            tile.addSubview(icon)
+            return tile
         }
 
-        // Permissions: 屏幕录制 / 辅助功能 / 自动发送
-        let permCard = makeInsetCard(y: sh - 210, height: rowPitch * 3)
-        let permW = permCard.bounds.width
-        let permissionActionW: CGFloat = 72
-        let permissionSubX: CGFloat = 138
-        let permSubW = permW - 14 - permissionActionW - 8 - permissionSubX
+        func makeSettingsCopy(
+            title: String,
+            detail: String,
+            rowY: CGFloat,
+            rightLeadingX: CGFloat,
+            in container: NSView
+        ) -> (NSTextField, NSTextField) {
+            let titleLabel = NSTextField(labelWithString: title)
+            titleLabel.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+            titleLabel.textColor = ink
+            titleLabel.frame = NSRect(x: 49, y: rowY + 11, width: 76, height: 15)
+            container.addSubview(titleLabel)
+            let titleWidth = ceil((title as NSString).size(withAttributes: [.font: titleLabel.font!]).width)
+            let detailX = 49 + titleWidth + 8
+            let detailLabel = NSTextField(labelWithString: detail)
+            detailLabel.font = NSFont.systemFont(ofSize: 9.0, weight: .regular)
+            detailLabel.textColor = mutedInk
+            detailLabel.lineBreakMode = .byTruncatingTail
+            detailLabel.frame = NSRect(
+                x: detailX,
+                y: rowY + 12,
+                width: max(1, rightLeadingX - detailX - 6),
+                height: 13
+            )
+            container.addSubview(detailLabel)
+            return (titleLabel, detailLabel)
+        }
 
-        let scRowY = rowPitch * 2
-        let scTile = NSView(frame: NSRect(x: 12, y: scRowY + 8, width: 32, height: 32))
-        scIcon.frame = NSRect(x: 4, y: 4, width: 24, height: 24)
-        scIcon.imageScaling = .scaleProportionallyDown
-        scIcon.imageAlignment = .alignCenter
-        scTile.addSubview(scIcon)
-        permCard.addSubview(scTile)
-        let scLbl = NSTextField(labelWithString: "屏幕录制")
-        scLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
-        scLbl.textColor = ink
-        scLbl.frame = NSRect(x: 56, y: scRowY + 15, width: 76, height: 18)
-        permCard.addSubview(scLbl)
-        let scSub = NSTextField(labelWithString: "必须开启才能截图")
-        scSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
-        scSub.textColor = mutedInk
-        scSub.frame = NSRect(x: permissionSubX, y: scRowY + 17, width: permSubW, height: 15)
-        permCard.addSubview(scSub)
+        func addSettingsSeparator(y: CGFloat, width: CGFloat, in container: NSView) {
+            let line = NSView(frame: NSRect(x: 8, y: y - 0.5, width: width - 16, height: 1))
+            line.wantsLayer = true
+            line.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+            container.addSubview(line)
+        }
+
+        let scRowY = settingsRowH * 2
+        permCard.addSubview(makeSettingsTile(y: scRowY, icon: scIcon))
+        _ = makeSettingsCopy(
+            title: "屏幕录制",
+            detail: "必须开启才能截图",
+            rowY: scRowY,
+            rightLeadingX: permW - 8 - permissionActionW,
+            in: permCard
+        )
         scSwitch.permissionName = "屏幕录制"
         scSwitch.target = self
         scSwitch.action = #selector(tapScreenSwitch)
         scSwitch.frame = NSRect(
-            x: permW - 14 - permissionActionW,
-            y: scRowY + (rowPitch - 26) / 2,
+            x: permW - 8 - permissionActionW,
+            y: scRowY + (settingsRowH - 22) / 2,
             width: permissionActionW,
-            height: 26
+            height: 22
         )
         permCard.addSubview(scSwitch)
+        addSettingsSeparator(y: scRowY, width: permW, in: permCard)
 
-        let permDiv = NSView(frame: NSRect(x: 56, y: rowPitch * 2 - 0.5, width: permW - 70, height: 1))
-        permDiv.wantsLayer = true
-        permDiv.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
-        permCard.addSubview(permDiv)
-
-        let axRowY = rowPitch
-        let axTile = NSView(frame: NSRect(x: 12, y: axRowY + 8, width: 32, height: 32))
-        axIcon.frame = NSRect(x: 4, y: 4, width: 24, height: 24)
-        axIcon.imageScaling = .scaleProportionallyDown
-        axIcon.imageAlignment = .alignCenter
-        axTile.addSubview(axIcon)
-        permCard.addSubview(axTile)
-        let axLbl = NSTextField(labelWithString: "辅助功能")
-        axLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
-        axLbl.textColor = ink
-        axLbl.frame = NSRect(x: 56, y: axRowY + 15, width: 76, height: 18)
-        permCard.addSubview(axLbl)
-        let axSub = NSTextField(labelWithString: "仅自动发送需要")
-        axSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
-        axSub.textColor = mutedInk
-        axSub.frame = NSRect(x: permissionSubX, y: axRowY + 17, width: permSubW, height: 15)
-        permCard.addSubview(axSub)
+        let axRowY = settingsRowH
+        permCard.addSubview(makeSettingsTile(y: axRowY, icon: axIcon))
+        _ = makeSettingsCopy(
+            title: "辅助功能",
+            detail: "仅自动发送需要",
+            rowY: axRowY,
+            rightLeadingX: permW - 8 - permissionActionW,
+            in: permCard
+        )
         axSwitch.permissionName = "辅助功能"
         axSwitch.target = self
         axSwitch.action = #selector(tapAccessibilitySwitch)
         axSwitch.frame = NSRect(
-            x: permW - 14 - permissionActionW,
-            y: axRowY + (rowPitch - 26) / 2,
+            x: permW - 8 - permissionActionW,
+            y: axRowY + (settingsRowH - 22) / 2,
             width: permissionActionW,
-            height: 26
+            height: 22
         )
         permCard.addSubview(axSwitch)
+        addSettingsSeparator(y: axRowY, width: permW, in: permCard)
 
-        let axDiv = NSView(frame: NSRect(x: 56, y: rowPitch - 0.5, width: permW - 70, height: 1))
-        axDiv.wantsLayer = true
-        axDiv.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
-        permCard.addSubview(axDiv)
-
-        let autoTile = NSView(frame: NSRect(x: 12, y: 8, width: 32, height: 32))
-        autoSendIcon.frame = NSRect(x: 4, y: 4, width: 24, height: 24)
-        autoSendIcon.imageScaling = .scaleProportionallyDown
-        autoSendIcon.imageAlignment = .alignCenter
-        autoTile.addSubview(autoSendIcon)
-        permCard.addSubview(autoTile)
-        let autoLbl = NSTextField(labelWithString: "自动发送")
-        autoLbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
-        autoLbl.textColor = ink
-        autoLbl.frame = NSRect(x: 56, y: 15, width: 76, height: 18)
-        permCard.addSubview(autoLbl)
-        let autoSub = NSTextField(labelWithString: "默认关闭 · 校验后自动回车")
-        autoSub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
-        autoSub.textColor = mutedInk
-        autoSub.frame = NSRect(x: permissionSubX, y: 17, width: permSubW, height: 15)
-        permCard.addSubview(autoSub)
+        permCard.addSubview(makeSettingsTile(y: 0, icon: autoSendIcon))
+        _ = makeSettingsCopy(
+            title: "自动发送",
+            detail: "默认关闭 · 校验后自动回车",
+            rowY: 0,
+            rightLeadingX: permW - 8 - 39,
+            in: permCard
+        )
         autoSendSwitch.target = self
         autoSendSwitch.action = #selector(tapAutoSendSwitch)
         autoSendSwitch.setAccessibilityLabel("自动发送")
         autoSendSwitch.toolTip = "默认关闭。开启后，仅当目标、新对话和粘贴校验全部通过时才自动按回车"
-        autoSendSwitch.frame = NSRect(x: permW - 14 - 42, y: (rowPitch - 25) / 2, width: 42, height: 25)
+        autoSendSwitch.frame = NSRect(x: permW - 8 - 39, y: 7, width: 39, height: 23)
         permCard.addSubview(autoSendSwitch)
         settingsView.addSubview(permCard)
+        settingsView.addSubview(navCard)
 
-        // Navigation: 暂存箱 / 收藏夹 / 自定义 Dock
-        let navCard = makeInsetCard(y: 82, height: rowPitch * 3)
-        let navW = navCard.bounds.width
-
-        func addNavRow(to card: NSView, symbol: String, title: String, subtitle: String, y: CGFloat, action: Selector) {
-            let hit = PanelHoverRow(frame: NSRect(x: 0, y: y, width: navW, height: rowPitch))
-            let iconTile = makeIconTile(
+        func addNavRow(symbol: String, title: String, subtitle: String, y: CGFloat, action: Selector) {
+            let hit = PanelHoverRow(frame: NSRect(x: 0, y: y, width: navW, height: settingsRowH))
+            let tile = makeIconTile(
                 symbol: symbol,
-                frame: NSRect(x: 12, y: 8, width: 32, height: 32),
+                frame: NSRect(x: 4, y: (settingsRowH - 32) / 2, width: 32, height: 32),
                 tint: PinPillTheme.iconPearl
             )
-            hit.addSubview(iconTile)
+            hit.addSubview(tile)
+            let chevX = navW - 8 - 14
             let lbl = NSTextField(labelWithString: title)
-            lbl.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
+            lbl.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
             lbl.textColor = ink
-            lbl.frame = NSRect(x: 56, y: 15, width: 92, height: 18)
+            lbl.frame = NSRect(x: 49, y: 11, width: 76, height: 15)
             hit.addSubview(lbl)
+            let titleWidth = ceil((title as NSString).size(withAttributes: [.font: lbl.font!]).width)
+            let subX = 49 + titleWidth + 8
             let sub = NSTextField(labelWithString: subtitle)
-            sub.font = NSFont.systemFont(ofSize: 9.8, weight: .regular)
+            sub.font = NSFont.systemFont(ofSize: 9.0, weight: .regular)
             sub.textColor = mutedInk
-            sub.frame = NSRect(x: 152, y: 17, width: navW - 27 - 12 - 152, height: 15)
+            sub.lineBreakMode = .byTruncatingTail
+            sub.frame = NSRect(x: subX, y: 12, width: max(1, chevX - subX - 6), height: 13)
             hit.addSubview(sub)
-            let chev = NSImageView(frame: NSRect(x: navW - 27, y: 17, width: 14, height: 14))
-            chev.image = sfIcon("chevron.right", size: IconMetrics.compact, tint: PinPillTheme.iconPearl, relief: true)
+            let chev = NSImageView(frame: NSRect(x: chevX, y: (settingsRowH - 14) / 2, width: 14, height: 14))
+            chev.image = sfIcon("chevron.right", size: 12, tint: PinPillTheme.iconPearl, relief: true)
             hit.addSubview(chev)
             let actionButton = NSButton(title: "", target: self, action: action)
             actionButton.isBordered = false
@@ -1870,29 +1986,25 @@ final class MenuPopoverController: NSViewController {
             actionButton.frame = hit.bounds
             actionButton.autoresizingMask = [.width, .height]
             hit.addSubview(actionButton)
-            card.addSubview(hit)
+            navCard.addSubview(hit)
         }
 
-        addNavRow(to: navCard, symbol: "tray", title: "暂存箱", subtitle: "本次任务 · 打包后清空", y: rowPitch * 2, action: #selector(showInboxSheet))
-        let navDiv1 = NSView(frame: NSRect(x: 56, y: rowPitch * 2 - 0.5, width: navW - 70, height: 1))
-        navDiv1.wantsLayer = true
-        navDiv1.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
-        navCard.addSubview(navDiv1)
-        addNavRow(to: navCard, symbol: "bookmark", title: "收藏夹", subtitle: "长期保存的切片", y: rowPitch, action: #selector(showFavorites))
-        let navDiv2 = NSView(frame: NSRect(x: 56, y: rowPitch - 0.5, width: navW - 70, height: 1))
-        navDiv2.wantsLayer = true
-        navDiv2.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
-        navCard.addSubview(navDiv2)
-        addNavRow(to: navCard, symbol: "slider.horizontal.3", title: "自定义 Dock", subtitle: "添加、移除与排序", y: 0, action: #selector(showDockManager))
-        settingsView.addSubview(navCard)
+        addNavRow(symbol: "tray", title: "暂存箱", subtitle: "本次任务 · 打包后清空", y: settingsRowH * 2, action: #selector(showInboxSheet))
+        addSettingsSeparator(y: settingsRowH * 2, width: navW, in: navCard)
+        addNavRow(symbol: "bookmark", title: "收藏夹", subtitle: "长期保存的切片", y: settingsRowH, action: #selector(showFavorites))
+        addSettingsSeparator(y: settingsRowH, width: navW, in: navCard)
+        addNavRow(symbol: "slider.horizontal.3", title: "自定义 Dock", subtitle: "添加、移除与排序", y: 0, action: #selector(showDockManager))
 
-        let footerDiv = NSView(frame: NSRect(x: 18, y: 70, width: w - 36, height: 1))
-        footerDiv.wantsLayer = true
-        footerDiv.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
-        settingsView.addSubview(footerDiv)
+        // Two thin rules separate the permission group from navigation without inserting a gap.
+        for seamY in [CGFloat(170), CGFloat(172)] {
+            let seam = NSView(frame: NSRect(x: 18, y: seamY, width: w - 36, height: 1))
+            seam.wantsLayer = true
+            seam.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.075).cgColor
+            settingsView.addSubview(seam)
+        }
 
         let quitBtn = NSButton(title: "  退出", target: self, action: #selector(tapQuit))
-        quitBtn.image = sfIcon("power", size: IconMetrics.compact, tint: danger, relief: true)
+        quitBtn.image = sfIcon("power", size: 13, tint: danger, relief: true)
         quitBtn.imagePosition = .imageLeft
         quitBtn.imageHugsTitle = true
         quitBtn.alignment = .center
@@ -1900,13 +2012,13 @@ final class MenuPopoverController: NSViewController {
         quitBtn.isBordered = false
         quitBtn.focusRingType = .exterior
         quitBtn.wantsLayer = true
-        quitBtn.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        quitBtn.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
         quitBtn.contentTintColor = danger
-        quitBtn.layer?.cornerRadius = 7
+        quitBtn.layer?.cornerRadius = 9
         quitBtn.layer?.backgroundColor = dangerSurface.cgColor
         quitBtn.layer?.borderWidth = 1
         quitBtn.layer?.borderColor = dangerBorder.cgColor
-        quitBtn.frame = NSRect(x: 18, y: 18, width: w - 36, height: 40)
+        quitBtn.frame = NSRect(x: 10, y: 10, width: w - 20, height: 32)
         settingsView.addSubview(quitBtn)
         root.addSubview(settingsView)
 
@@ -1914,14 +2026,15 @@ final class MenuPopoverController: NSViewController {
         dockManagerView.frame = NSRect(x: 0, y: 0, width: w, height: managerH)
         dockManagerView.isHidden = true
 
-        dockManagerView.addSubview(makeBackButton(tooltip: "返回设置", y: managerH - 44, action: #selector(goBack)))
+        dockManagerView.addSubview(makeBackButton(tooltip: "返回设置", y: managerH - 34, action: #selector(goBack)))
         let dmTitle = NSTextField(labelWithString: "自定义 Dock 工具")
-        dmTitle.font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
+        dmTitle.font = NSFont.systemFont(ofSize: 13.7, weight: .semibold)
         dmTitle.textColor = ink
-        dmTitle.frame = NSRect(x: 56, y: managerH - 44, width: 230, height: 20)
+        dmTitle.alignment = .center
+        dmTitle.frame = NSRect(x: 64, y: managerH - 34, width: w - 128, height: 26)
         dockManagerView.addSubview(dmTitle)
 
-        dockListStack.frame = NSRect(x: 18, y: 16, width: w - 36, height: managerH - 68)
+        dockListStack.frame = NSRect(x: 10, y: 10, width: w - 20, height: managerH - 52)
         dockManagerView.addSubview(dockListStack)
         root.addSubview(dockManagerView)
 
@@ -1930,20 +2043,21 @@ final class MenuPopoverController: NSViewController {
         allRecentView.frame = NSRect(x: 0, y: 0, width: w, height: ah)
         allRecentView.isHidden = true
 
-        let allRecentBack = makeBackButton(tooltip: "返回", y: ah - 44, action: #selector(goBack))
+        let allRecentBack = makeBackButton(tooltip: "返回", y: ah - 34, action: #selector(goBack))
         allRecentView.addSubview(allRecentBack)
         let allTitle = NSTextField(labelWithString: "最近截图")
-        allTitle.font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
+        allTitle.font = NSFont.systemFont(ofSize: 13.7, weight: .semibold)
         allTitle.textColor = ink
-        allTitle.frame = NSRect(x: 56, y: ah - 44, width: 220, height: 20)
+        allTitle.alignment = .center
+        allTitle.frame = NSRect(x: 64, y: ah - 34, width: w - 128, height: 26)
         allRecentView.addSubview(allTitle)
         let clearRecentBtn = makeIconBtn(
             "trash",
             tooltip: "清空最近截图",
-            x: w - 46,
-            y: ah - 44,
-            size: 28,
-            symbolSize: 14,
+            x: w - 36,
+            y: ah - 34,
+            size: 26,
+            symbolSize: 13,
             tint: danger,
             action: #selector(tapClearRecent)
         )
@@ -1952,13 +2066,12 @@ final class MenuPopoverController: NSViewController {
         allTitle.autoresizingMask = [.minYMargin]
         clearRecentBtn.autoresizingMask = [.minYMargin]
 
-        allRecentCard.frame = NSRect(x: 18, y: 18, width: w - 36, height: ah - 80)
+        allRecentCard.frame = NSRect(x: 10, y: 12, width: w - 20, height: ah - 54)
         allRecentCard.wantsLayer = true
-        allRecentCard.layer?.cornerRadius = 8
+        allRecentCard.layer?.cornerRadius = 0
         allRecentCard.layer?.masksToBounds = true
-        allRecentCard.layer?.backgroundColor = groupBG.cgColor
-        allRecentCard.layer?.borderWidth = 1
-        allRecentCard.layer?.borderColor = NSColor.white.withAlphaComponent(0.055).cgColor
+        allRecentCard.layer?.backgroundColor = NSColor.clear.cgColor
+        allRecentCard.layer?.borderWidth = 0
         allRecentView.addSubview(allRecentCard)
 
         allRecentScroll.frame = allRecentCard.bounds
@@ -1970,7 +2083,7 @@ final class MenuPopoverController: NSViewController {
         allRecentScroll.documentView = allRecentDoc
         allRecentCard.addSubview(allRecentScroll)
 
-        allRecentEmptyLabel.font = NSFont.systemFont(ofSize: 12.4, weight: .medium)
+        allRecentEmptyLabel.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         allRecentEmptyLabel.textColor = subtleInk
         allRecentEmptyLabel.alignment = .center
         allRecentEmptyLabel.frame = NSRect(
@@ -1985,32 +2098,35 @@ final class MenuPopoverController: NSViewController {
         allRecentCard.addSubview(allRecentRecovery)
         root.addSubview(allRecentView)
 
-        // ==================== 6. FAVORITES NINE-GRID ====================
+        // ==================== 6. FAVORITES COMPACT LIST ====================
         let fh = favoritesH
         favoritesView.frame = NSRect(x: 0, y: 0, width: w, height: fh)
         favoritesView.isHidden = true
-        let favoritesBack = makeBackButton(tooltip: "返回", y: fh - 44, action: #selector(goBack))
+        let favoritesBack = makeBackButton(tooltip: "返回", y: fh - 34, action: #selector(goBack))
         favoritesView.addSubview(favoritesBack)
         let favHead = NSTextField(labelWithString: "收藏夹")
-        favHead.font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
+        favHead.font = NSFont.systemFont(ofSize: 13.7, weight: .semibold)
         favHead.textColor = ink
-        favHead.frame = NSRect(x: 56, y: fh - 44, width: 160, height: 20)
+        favHead.alignment = .center
+        favHead.frame = NSRect(x: 64, y: fh - 34, width: w - 128, height: 26)
         favoritesView.addSubview(favHead)
         favoritesBack.autoresizingMask = [.minYMargin]
         favHead.autoresizingMask = [.minYMargin]
 
-        favoritesGrid.frame = NSRect(x: 18, y: 18, width: w - 36, height: fh - 82)
-        favoritesGrid.wantsLayer = true
-        favoritesGrid.layer?.masksToBounds = false
-        favoritesGrid.layer?.backgroundColor = NSColor.clear.cgColor
-        favoritesGrid.layer?.borderWidth = 0
-        favoritesView.addSubview(favoritesGrid)
+        favoritesScroll.frame = NSRect(x: 10, y: 12, width: w - 20, height: 218)
+        favoritesScroll.drawsBackground = false
+        favoritesScroll.borderType = .noBorder
+        favoritesScroll.hasVerticalScroller = false
+        favoritesScroll.contentView.drawsBackground = false
+        favoritesScroll.documentView = favoritesGrid
+        favoritesScroll.autoresizingMask = [.width, .height]
+        favoritesView.addSubview(favoritesScroll)
 
-        favoritesEmptyLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        favoritesEmptyLabel.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         favoritesEmptyLabel.textColor = subtleInk
         favoritesEmptyLabel.alignment = .center
-        favoritesEmptyLabel.frame = NSRect(x: 0, y: 160, width: w - 36, height: 20)
-        favoritesGrid.addSubview(favoritesEmptyLabel)
+        favoritesEmptyLabel.frame = NSRect(x: 10, y: 118, width: w - 20, height: 18)
+        favoritesView.addSubview(favoritesEmptyLabel)
         root.addSubview(favoritesView)
 
         // ==================== 7. ALL INBOX VIEW ====================
@@ -2063,13 +2179,13 @@ final class MenuPopoverController: NSViewController {
     private func makeSectionHeader(left: String, right: String, y: CGFloat, width: CGFloat) -> NSView {
         let hv = NSView(frame: NSRect(x: 0, y: y, width: width, height: 18))
         let lLbl = NSTextField(labelWithString: left)
-        lLbl.font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        lLbl.font = NSFont.systemFont(ofSize: 9.2, weight: .semibold)
         lLbl.textColor = mutedInk
         lLbl.frame = NSRect(x: 2, y: 1, width: width - 36, height: 15)
         hv.addSubview(lLbl)
 
         let rLbl = NSTextField(labelWithString: right)
-        rLbl.font = NSFont.monospacedDigitSystemFont(ofSize: 10.8, weight: .semibold)
+        rLbl.font = NSFont.monospacedDigitSystemFont(ofSize: 9.0, weight: .semibold)
         rLbl.alignment = .right
         rLbl.textColor = subtleInk
         rLbl.frame = NSRect(x: width - 34, y: 1, width: 32, height: 15)
@@ -2113,27 +2229,26 @@ final class MenuPopoverController: NSViewController {
     }
 
     private func makeDockCardRow(act: RouteAction, idx: Int, isOn: Bool, y: CGFloat, width: CGFloat) -> NSView {
-        let row = PanelHoverRow(frame: NSRect(x: 0, y: y, width: width, height: rowPitch - 4))
+        let row = PanelHoverRow(frame: NSRect(x: 0, y: y, width: width, height: 34))
         row.wantsLayer = true
-        row.layer?.cornerRadius = 8
-        row.baseColor = isOn ? groupBG : listBG
+        row.layer?.cornerRadius = 0
+        row.baseColor = .clear
         row.layer?.backgroundColor = row.baseColor.cgColor
-        row.layer?.borderWidth = 1
-        row.layer?.borderColor = NSColor.white.withAlphaComponent(isOn ? 0.068 : 0.045).cgColor
+        row.layer?.borderWidth = 0
 
-        let iconWrap = NSView(frame: NSRect(x: 7, y: 9, width: 26, height: 26))
+        let iconWrap = NSView(frame: NSRect(x: 8, y: 6, width: 22, height: 22))
         iconWrap.alphaValue = 1.0
 
-        let iv = NSImageView(frame: NSRect(x: 1, y: 1, width: 24, height: 24))
+        let iv = NSImageView(frame: iconWrap.bounds)
         iv.image = loadOrbIcon(for: act)
         iv.imageScaling = .scaleProportionallyUpOrDown
         iconWrap.addSubview(iv)
         row.addSubview(iconWrap)
 
         let lbl = NSTextField(labelWithString: act.shortName)
-        lbl.font = NSFont.systemFont(ofSize: 12.2, weight: isOn ? .medium : .regular)
+        lbl.font = NSFont.systemFont(ofSize: 11.2, weight: isOn ? .medium : .regular)
         lbl.textColor = isOn ? ink : mutedInk
-        lbl.frame = NSRect(x: 42, y: 13.5, width: width - 84, height: 17)
+        lbl.frame = NSRect(x: 38, y: 9.5, width: width - 78, height: 15)
         row.addSubview(lbl)
 
         let symName = isOn ? "minus" : "plus"
@@ -2149,8 +2264,13 @@ final class MenuPopoverController: NSViewController {
         btn.layer?.cornerRadius = 6
         btn.layer?.backgroundColor = NSColor.clear.cgColor
         btn.toolTip = isOn ? "从 Dock 移除" : "加入 Dock"
-        btn.frame = NSRect(x: width - 34, y: 10, width: 24, height: 24)
+        btn.frame = NSRect(x: width - 34, y: 4, width: 26, height: 26)
         row.addSubview(btn)
+
+        let separator = NSView(frame: NSRect(x: 38, y: 33.5, width: width - 46, height: 1))
+        separator.wantsLayer = true
+        separator.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+        row.addSubview(separator)
 
         return row
     }
@@ -2164,21 +2284,22 @@ final class MenuPopoverController: NSViewController {
 
         let w = dockListStack.bounds.width
         var y: CGFloat = 0
+        let dockRowH: CGFloat = 34
 
         dockListStack.addSubview(makeSectionHeader(left: "已加入 Dock（点 － 移除）", right: "\(inItems.count)", y: y, width: w))
-        y += 24
+        y += 22
         for (idx, act) in inItems {
             dockListStack.addSubview(makeDockCardRow(act: act, idx: idx, isOn: true, y: y, width: w))
-            y += rowPitch
+            y += dockRowH
         }
 
         if !outItems.isEmpty {
-            y += 12
+            y += 10
             dockListStack.addSubview(makeSectionHeader(left: "可添加工具（点 ＋ 加入）", right: "\(outItems.count)", y: y, width: w))
-            y += 24
+            y += 22
             for (idx, act) in outItems {
                 dockListStack.addSubview(makeDockCardRow(act: act, idx: idx, isOn: false, y: y, width: w))
-                y += rowPitch
+                y += dockRowH
             }
         }
     }
@@ -2249,16 +2370,16 @@ final class MenuPopoverController: NSViewController {
         row.wantsLayer = true
         row.layer?.backgroundColor = NSColor.clear.cgColor
 
-        let thumbW: CGFloat = 34
-        let thumbH: CGFloat = 28
+        let thumbW: CGFloat = 26
+        let thumbH: CGFloat = 20
         let thumb = NSImageView(frame: NSRect(
-            x: 10,
+            x: 8,
             y: (rowHeight - thumbH) / 2,
             width: thumbW,
             height: thumbH
         ))
         thumb.wantsLayer = true
-        thumb.layer?.cornerRadius = 7
+        thumb.layer?.cornerRadius = 5
         thumb.layer?.masksToBounds = true
         thumb.layer?.borderWidth = 1
         thumb.imageScaling = .scaleProportionallyUpOrDown
@@ -2271,7 +2392,7 @@ final class MenuPopoverController: NSViewController {
             thumb.layer?.borderColor = NSColor.white.withAlphaComponent(0.09).cgColor
             thumb.setAccessibilityLabel("缩略图")
         } else {
-            thumb.image = sfIcon("doc.text", size: 13, tint: NSColor(srgbRed: 0.76, green: 0.78, blue: 0.82, alpha: 1.0))
+            thumb.image = sfIcon("doc.text", size: 10.5, tint: NSColor(srgbRed: 0.76, green: 0.78, blue: 0.82, alpha: 1.0))
             thumb.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.045).cgColor
             thumb.layer?.borderColor = NSColor.white.withAlphaComponent(0.07).cgColor
             thumb.setAccessibilityLabel("文字缩略图")
@@ -2280,39 +2401,39 @@ final class MenuPopoverController: NSViewController {
 
         let destinationRaw = bundle.destination ?? (bundle.copiedToClipboard ? RouteAction.clipboard.rawValue : nil)
         let destination = destinationRaw.flatMap(RouteAction.init(rawValue:))
-        let copyW: CGFloat = 20
+        let copyW: CGFloat = 22
         let metaText = recentMeta(for: bundle)
-        let metaFont = NSFont.monospacedDigitSystemFont(ofSize: 10.8, weight: .semibold)
+        let metaFont = NSFont.monospacedDigitSystemFont(ofSize: 9.8, weight: .semibold)
         let timeW = max(
-            76,
-            ceil((metaText as NSString).size(withAttributes: [.font: metaFont]).width) + 4
+            78,
+            ceil((metaText as NSString).size(withAttributes: [.font: metaFont]).width) + 2
         )
-        let titleX: CGFloat = 52
-        let copyX = width - copyW - 4
+        let titleX: CGFloat = 41
+        let copyX = width - 8 - copyW
         let timeX = copyX - 4 - timeW
-        let routeW: CGFloat = destination == nil ? 0 : 57
-        let routeX = timeX - 8 - routeW
-        let textWidth = max(1, routeX - 6 - titleX)
+        let routeW: CGFloat = 42
+        let routeX = timeX - 7 - routeW
+        let textWidth = max(1, routeX - 7 - titleX)
         let displayTitle = recentDisplayTitle(for: bundle)
         let title = NSTextField(labelWithString: displayTitle)
-        title.font = NSFont.systemFont(ofSize: 11.8, weight: .medium)
+        title.font = NSFont.systemFont(ofSize: 11.4, weight: .medium)
         title.textColor = ink.withAlphaComponent(0.94)
         title.lineBreakMode = .byTruncatingTail
         title.maximumNumberOfLines = 1
         title.cell?.wraps = false
         title.cell?.isScrollable = false
         title.cell?.truncatesLastVisibleLine = true
-        title.frame = NSRect(x: titleX, y: (rowHeight - 16) / 2, width: textWidth, height: 16)
+        title.frame = NSRect(x: titleX, y: (rowHeight - 15) / 2, width: textWidth, height: 15)
         row.addSubview(title)
 
         let meta = NSTextField(labelWithString: metaText)
         meta.font = metaFont
         meta.textColor = ink.withAlphaComponent(0.76)
         meta.alignment = .right
-        meta.frame = NSRect(x: timeX, y: (rowHeight - 16) / 2, width: timeW, height: 16)
+        meta.frame = NSRect(x: timeX, y: (rowHeight - 15) / 2, width: timeW, height: 15)
         row.addSubview(meta)
 
-        let sourceIcon = NSImageView(frame: NSRect(x: routeX, y: (rowHeight - 20) / 2, width: 20, height: 20))
+        let sourceIcon = NSImageView(frame: NSRect(x: routeX, y: (rowHeight - 15) / 2, width: 15, height: 15))
         sourceIcon.image = AppRegistry.sourceIcon(bundleId: bundle.source.bundleId, app: bundle.source.app)
         sourceIcon.imageScaling = .scaleProportionallyUpOrDown
         sourceIcon.imageAlignment = .alignCenter
@@ -2323,15 +2444,15 @@ final class MenuPopoverController: NSViewController {
         row.addSubview(sourceIcon)
 
         if let destination {
-            let arrow = NSImageView(frame: NSRect(x: routeX + 24, y: (rowHeight - 9) / 2, width: 9, height: 9))
-            arrow.image = sfIcon("chevron.right", size: IconMetrics.micro, tint: subtleInk, relief: true)
+            let arrow = NSImageView(frame: NSRect(x: routeX + 18, y: (rowHeight - 7) / 2, width: 7, height: 7))
+            arrow.image = sfIcon("chevron.right", size: 7, tint: subtleInk, relief: true)
             arrow.imageAlignment = .alignCenter
             arrow.setAccessibilityElement(true)
             arrow.setAccessibilityRole(.image)
             arrow.setAccessibilityLabel("发往")
             row.addSubview(arrow)
 
-            let destinationIcon = NSImageView(frame: NSRect(x: routeX + 37, y: (rowHeight - 20) / 2, width: 20, height: 20))
+            let destinationIcon = NSImageView(frame: NSRect(x: routeX + 27, y: (rowHeight - 15) / 2, width: 15, height: 15))
             destinationIcon.image = recentDestinationIcon(for: destination)
             destinationIcon.imageScaling = .scaleProportionallyUpOrDown
             destinationIcon.imageAlignment = .alignCenter
@@ -2343,14 +2464,14 @@ final class MenuPopoverController: NSViewController {
         }
 
         let copyButton = ClosureButton(
-            image: sfIcon("square.on.square", size: IconMetrics.compact, tint: PinPillTheme.iconPearl, relief: true),
+            image: sfIcon("square.on.square", size: 12.5, tint: PinPillTheme.iconPearl, relief: true),
             tooltip: "复制 \(displayTitle)"
         ) { [weak self] in
             self?.onCopyRecent?(bundle)
         }
         copyButton.configureHover(
-            normalImage: sfIcon("square.on.square", size: IconMetrics.compact, tint: PinPillTheme.iconPearl, relief: true),
-            hoverImage: sfIcon("square.on.square", size: IconMetrics.compact, tint: amberBright, relief: true),
+            normalImage: sfIcon("square.on.square", size: 12.5, tint: PinPillTheme.iconPearl, relief: true),
+            hoverImage: sfIcon("square.on.square", size: 12.5, tint: amber, relief: true),
             normalBackground: NSColor.clear,
             hoverBackground: NSColor.clear
         )
@@ -2358,7 +2479,110 @@ final class MenuPopoverController: NSViewController {
         row.addSubview(copyButton)
 
         if showDivider {
-            let divider = NSView(frame: NSRect(x: titleX, y: rowHeight - 1, width: width - titleX - 10, height: 1))
+            let divider = NSView(frame: NSRect(x: 8, y: rowHeight - 1, width: width - 16, height: 1))
+            divider.wantsLayer = true
+            divider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
+            row.addSubview(divider)
+        }
+        return row
+    }
+
+    private func makeFavoriteRow(
+        for slice: VaultStore.SavedSlice,
+        width: CGFloat,
+        rowHeight: CGFloat,
+        showDivider: Bool
+    ) -> PanelHoverRow {
+        let row = PanelHoverRow(frame: NSRect(x: 0, y: 0, width: width, height: rowHeight))
+        row.wantsLayer = true
+        row.layer?.backgroundColor = NSColor.clear.cgColor
+
+        let thumbW: CGFloat = 26
+        let thumbH: CGFloat = 20
+        let thumb = NSImageView(frame: NSRect(
+            x: 8,
+            y: (rowHeight - thumbH) / 2,
+            width: thumbW,
+            height: thumbH
+        ))
+        thumb.wantsLayer = true
+        thumb.layer?.cornerRadius = 5
+        thumb.layer?.masksToBounds = true
+        thumb.layer?.borderWidth = 1
+        thumb.imageScaling = .scaleProportionallyUpOrDown
+        thumb.imageAlignment = .alignCenter
+        if let path = slice.imagePath, let image = NSImage(contentsOfFile: path) {
+            thumb.image = croppedImage(image, aspectRatio: thumbW / thumbH)
+            thumb.layer?.backgroundColor = NSColor(srgbRed: 0.063, green: 0.071, blue: 0.086, alpha: 1).cgColor
+            thumb.layer?.borderColor = NSColor.white.withAlphaComponent(0.09).cgColor
+            thumb.setAccessibilityLabel("缩略图")
+        } else {
+            thumb.image = sfIcon("doc.text", size: 10.5, tint: mutedInk)
+            thumb.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.045).cgColor
+            thumb.layer?.borderColor = NSColor.white.withAlphaComponent(0.07).cgColor
+            thumb.setAccessibilityLabel("文字缩略图")
+        }
+        row.addSubview(thumb)
+
+        let now = Date()
+        let calendar = Calendar.current
+        let format = DateFormatter()
+        if calendar.isDate(slice.modifiedAt, inSameDayAs: now) {
+            format.dateFormat = "HH:mm"
+        } else if calendar.component(.year, from: slice.modifiedAt) == calendar.component(.year, from: now) {
+            format.dateFormat = "MM-dd HH:mm"
+        } else {
+            format.dateFormat = "yy-MM-dd HH:mm"
+        }
+        let timeText = format.string(from: slice.modifiedAt)
+        let metaFont = NSFont.monospacedDigitSystemFont(ofSize: 9.8, weight: .semibold)
+        let timeW = max(
+            78,
+            ceil((timeText as NSString).size(withAttributes: [.font: metaFont]).width) + 2
+        )
+        let bookmarkW: CGFloat = 15
+        let bookmarkX = width - 8 - bookmarkW
+        let timeX = bookmarkX - 7 - timeW
+        let titleX: CGFloat = 41
+
+        let title = NSTextField(labelWithString: slice.title)
+        title.font = NSFont.systemFont(ofSize: 11.4, weight: .medium)
+        title.textColor = ink.withAlphaComponent(0.94)
+        title.lineBreakMode = .byTruncatingTail
+        title.maximumNumberOfLines = 1
+        title.cell?.wraps = false
+        title.cell?.isScrollable = false
+        title.cell?.truncatesLastVisibleLine = true
+        title.frame = NSRect(
+            x: titleX,
+            y: (rowHeight - 15) / 2,
+            width: max(1, timeX - 7 - titleX),
+            height: 15
+        )
+        row.addSubview(title)
+
+        let meta = NSTextField(labelWithString: timeText)
+        meta.font = metaFont
+        meta.textColor = ink.withAlphaComponent(0.76)
+        meta.alignment = .right
+        meta.frame = NSRect(x: timeX, y: (rowHeight - 15) / 2, width: timeW, height: 15)
+        row.addSubview(meta)
+
+        let bookmark = NSImageView(frame: NSRect(
+            x: bookmarkX,
+            y: (rowHeight - bookmarkW) / 2,
+            width: bookmarkW,
+            height: bookmarkW
+        ))
+        bookmark.image = sfIcon("bookmark.fill", size: 13.5, tint: PinPillTheme.iconPearl, relief: true)
+        bookmark.imageAlignment = .alignCenter
+        bookmark.setAccessibilityElement(true)
+        bookmark.setAccessibilityRole(.image)
+        bookmark.setAccessibilityLabel("已收藏")
+        row.addSubview(bookmark)
+
+        if showDivider {
+            let divider = NSView(frame: NSRect(x: 8, y: rowHeight - 1, width: width - 16, height: 1))
             divider.wantsLayer = true
             divider.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.06).cgColor
             row.addSubview(divider)
@@ -2430,14 +2654,13 @@ final class MenuPopoverController: NSViewController {
         recentCard.subviews.forEach { $0.removeFromSuperview() }
         let loadResult = CacheStore.loadWithStatus()
         let items = Array(loadResult.items.prefix(3))
-        let cardWidth = panelW - 36
-        let viewHeight = mainView.bounds.height
+        let cardWidth = panelW - 20
 
         guard !items.isEmpty else {
             let emptyH: CGFloat = 72
             recentCard.frame = NSRect(
-                x: 18,
-                y: viewHeight - 132 - emptyH,
+                x: 10,
+                y: 12,
                 width: cardWidth,
                 height: emptyH
             )
@@ -2458,8 +2681,8 @@ final class MenuPopoverController: NSViewController {
         let rowH: CGFloat = rowPitch
         let cardH = CGFloat(items.count) * rowH
         recentCard.frame = NSRect(
-            x: 18,
-            y: viewHeight - 132 - cardH,
+            x: 10,
+            y: 12,
             width: cardWidth,
             height: cardH
         )
@@ -2486,7 +2709,7 @@ final class MenuPopoverController: NSViewController {
         allRecentDoc.subviews.forEach { $0.removeFromSuperview() }
         let loadResult = CacheStore.loadWithStatus()
         let items = loadResult.items
-        let width = max(1, allRecentCard.bounds.width - 10)
+        let width = max(1, allRecentCard.bounds.width)
 
         guard !items.isEmpty else {
             allRecentScroll.isHidden = true
@@ -2549,93 +2772,53 @@ final class MenuPopoverController: NSViewController {
         inboxGrid.subviews.forEach { $0.removeFromSuperview() }
         let loadResult = InboxStore.loadWithStatus()
         let items = loadResult.items
-        let cardWidth = panelW - 36
+        let width = panelW - 20
         if items.isEmpty {
-            let emptyH: CGFloat = 80
-            inboxGrid.frame = NSRect(
-                x: 18,
-                y: inboxView.bounds.height - 62 - emptyH,
-                width: cardWidth,
-                height: emptyH
-            )
-            inboxGrid.layer?.backgroundColor = NSColor.clear.cgColor
-            inboxGrid.layer?.borderWidth = 0
+            inboxScroll.isHidden = true
             inboxEmptyLabel.isHidden = false
             inboxEmptyLabel.stringValue = loadResult.warning ?? "暂存箱是空的"
             if loadResult.warning != nil {
-                inboxEmptyLabel.frame = NSRect(x: 8, y: 10, width: cardWidth - 16, height: 17)
-                inboxRecovery.frame = NSRect(x: 0, y: 42, width: cardWidth, height: 28)
+                inboxEmptyLabel.frame = NSRect(x: 18, y: 94, width: width - 16, height: 17)
+                inboxRecovery.frame = NSRect(x: 10, y: 56, width: width, height: 28)
                 configureRecovery(
                     inboxRecovery,
                     folderTitle: "打开暂存箱目录",
                     folderAction: #selector(tapOpenInboxFolder)
                 )
-                inboxGrid.addSubview(inboxRecovery)
                 inboxRecovery.isHidden = false
             } else {
-                inboxEmptyLabel.frame = NSRect(x: 0, y: (emptyH - 20) / 2, width: cardWidth, height: 20)
+                inboxEmptyLabel.frame = NSRect(x: 10, y: 86, width: width, height: 18)
+                inboxRecovery.isHidden = true
             }
-            inboxGrid.addSubview(inboxEmptyLabel)
             inboxPackBtn.isHidden = true
             clearInboxBtn.isHidden = true
             inboxPackBtn.isEnabled = false
             clearInboxBtn.isEnabled = false
+            inboxGrid.frame = NSRect(x: 0, y: 0, width: width, height: 1)
+            inboxScroll.refreshSlimIndicator()
             return
         }
+        inboxScroll.isHidden = false
         inboxPackBtn.isHidden = false
         clearInboxBtn.isHidden = false
-        inboxEmptyLabel.stringValue = "暂存箱是空的"
+        inboxEmptyLabel.isHidden = true
+        inboxRecovery.isHidden = true
         inboxPackBtn.isEnabled = true
         clearInboxBtn.isEnabled = true
-        let gridWidth = CGFloat(GridMetrics.columns) * GridMetrics.cellWidth
-            + CGFloat(GridMetrics.columns - 1) * GridMetrics.gap
-        let actionX = 18 + (cardWidth - gridWidth) / 2
-        clearInboxBtn.frame = NSRect(
-            x: actionX,
-            y: 18,
-            width: GridMetrics.cellWidth,
-            height: 40
-        )
-        inboxPackBtn.frame = NSRect(
-            x: actionX + GridMetrics.cellWidth + GridMetrics.gap,
-            y: 18,
-            width: gridWidth - GridMetrics.cellWidth - GridMetrics.gap,
-            height: 40
-        )
-        inboxGrid.layer?.backgroundColor = NSColor.clear.cgColor
-        inboxGrid.layer?.borderWidth = 0
-        let displayed = min(items.count, 8) + (items.count > 8 ? 1 : 0)
-        let gridH = gridHeight(forDisplayed: displayed)
-        inboxGrid.frame = NSRect(
-            x: 18,
-            y: inboxView.bounds.height - 62 - gridH,
-            width: cardWidth,
-            height: gridH
-        )
-        for (index, item) in items.prefix(8).enumerated() {
-            let img = makeGridThumbnail(
-                imagePath: item.extraction.imagePath ?? item.extraction.thumbnailPath,
-                fallbackSymbol: "doc.text",
-                tooltip: smartTitle(for: item),
-                frame: gridCellFrame(at: index, in: cardWidth)
+        let rowH = rowPitch
+        let contentH = max(CGFloat(items.count) * rowH, inboxScroll.bounds.height)
+        inboxGrid.frame = NSRect(x: 0, y: 0, width: width, height: contentH)
+        for (index, item) in items.enumerated() {
+            let row = makeRecentRow(
+                for: item,
+                width: width,
+                rowHeight: rowH,
+                showDivider: index > 0
             )
-            inboxGrid.addSubview(img)
+            row.frame = NSRect(x: 0, y: CGFloat(index) * rowH, width: width, height: rowH)
+            inboxGrid.addSubview(row)
         }
-        if items.count > 8 {
-            let index = 8
-            let more = ClosureButton(
-                image: sfIcon("ellipsis", size: IconMetrics.gridMore, tint: amber, relief: true),
-                tooltip: "还有 \(items.count - 8) 条，查看全部"
-            ) { [weak self] in
-                self?.showAllInbox()
-            }
-            more.frame = gridCellFrame(at: index, in: cardWidth)
-            more.layer?.cornerRadius = 7
-            more.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.04).cgColor
-            more.layer?.borderWidth = 1
-            more.layer?.borderColor = NSColor.white.withAlphaComponent(0.065).cgColor
-            inboxGrid.addSubview(more)
-        }
+        inboxScroll.refreshSlimIndicator()
     }
 
     private func rebuildAllInboxList() {
@@ -2697,58 +2880,31 @@ final class MenuPopoverController: NSViewController {
     private func rebuildFavoritesGrid() {
         favoritesGrid.subviews.forEach { $0.removeFromSuperview() }
         let items = VaultStore.savedSlices()
-        let cardWidth = panelW - 36
+        let width = panelW - 20
         if items.isEmpty {
-            let emptyH: CGFloat = 80
-            favoritesGrid.frame = NSRect(
-                x: 18,
-                y: favoritesView.bounds.height - 62 - emptyH,
-                width: cardWidth,
-                height: emptyH
-            )
-            favoritesGrid.layer?.backgroundColor = NSColor.clear.cgColor
-            favoritesGrid.layer?.borderWidth = 0
+            favoritesScroll.isHidden = true
             favoritesEmptyLabel.isHidden = false
-            favoritesEmptyLabel.frame = NSRect(x: 0, y: (emptyH - 20) / 2, width: cardWidth, height: 20)
-            favoritesGrid.addSubview(favoritesEmptyLabel)
+            favoritesEmptyLabel.frame = NSRect(x: 10, y: 118, width: width, height: 18)
+            favoritesGrid.frame = NSRect(x: 0, y: 0, width: width, height: 1)
+            favoritesScroll.refreshSlimIndicator()
             return
         }
+        favoritesScroll.isHidden = false
         favoritesEmptyLabel.isHidden = true
-        favoritesGrid.layer?.backgroundColor = NSColor.clear.cgColor
-        favoritesGrid.layer?.borderWidth = 0
-        let shown = items.prefix(8)
-        let displayed = shown.count + (items.count > 8 ? 1 : 0)
-        let gridH = gridHeight(forDisplayed: displayed)
-        favoritesGrid.frame = NSRect(
-            x: 18,
-            y: favoritesView.bounds.height - 62 - gridH,
-            width: cardWidth,
-            height: gridH
-        )
-        for (index, item) in shown.enumerated() {
-            let img = makeGridThumbnail(
-                imagePath: item.imagePath,
-                fallbackSymbol: "doc.text",
-                tooltip: item.title,
-                frame: gridCellFrame(at: index, in: cardWidth)
+        let rowH = rowPitch
+        let contentH = max(CGFloat(items.count) * rowH, favoritesScroll.bounds.height)
+        favoritesGrid.frame = NSRect(x: 0, y: 0, width: width, height: contentH)
+        for (index, item) in items.enumerated() {
+            let row = makeFavoriteRow(
+                for: item,
+                width: width,
+                rowHeight: rowH,
+                showDivider: index > 0
             )
-            favoritesGrid.addSubview(img)
+            row.frame = NSRect(x: 0, y: CGFloat(index) * rowH, width: width, height: rowH)
+            favoritesGrid.addSubview(row)
         }
-        if items.count > 8 {
-            let index = 8
-            let more = ClosureButton(
-                image: sfIcon("ellipsis", size: IconMetrics.gridMore, tint: amber, relief: true),
-                tooltip: "打开收藏夹文件夹"
-            ) { [weak self] in
-                self?.onAction?("openSaved")
-            }
-            more.frame = gridCellFrame(at: index, in: cardWidth)
-            more.layer?.cornerRadius = 7
-            more.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.04).cgColor
-            more.layer?.borderWidth = 1
-            more.layer?.borderColor = NSColor.white.withAlphaComponent(0.065).cgColor
-            favoritesGrid.addSubview(more)
-        }
+        favoritesScroll.refreshSlimIndicator()
     }
 
     private func refreshPermissionsOnly() {
@@ -2788,11 +2944,11 @@ final class MenuPopoverController: NSViewController {
         inboxBadge.setAccessibilityLabel("\(ic) 条暂存")
         inboxBadge.isHidden = (ic == 0)
         if let button = inboxIconButton {
-            let badgeWidth: CGFloat = badgeText.count > 1 ? max(20, CGFloat(12 + badgeText.count * 5)) : 14
-            let badgeHeight: CGFloat = 14
+            let badgeWidth: CGFloat = badgeText.count > 1 ? max(20, CGFloat(12 + badgeText.count * 5)) : 13
+            let badgeHeight: CGFloat = 13
             inboxBadge.frame = NSRect(
                 x: button.frame.maxX - badgeWidth,
-                y: button.frame.maxY - 14,
+                y: button.frame.maxY - 13,
                 width: badgeWidth,
                 height: badgeHeight
             )

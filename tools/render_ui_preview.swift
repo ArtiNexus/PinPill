@@ -60,14 +60,12 @@ if ProcessInfo.processInfo.environment["PINPILL_PREVIEW_RECOVERY"] == "1" {
     render("recovery-main.png", invoke: "showMain")
     render("recovery-all-recent.png", invoke: "showAllRecent")
     render("recovery-inbox.png", invoke: "showInboxSheet")
-    render("recovery-all-inbox.png", invoke: "showAllInbox")
 } else {
     render("00-onboarding.png", invoke: "showOnboardingForPreview")
     render("01-main.png", invoke: "showMain")
     render("02-settings.png", invoke: "showSettings")
     render("03-all-recent.png", invoke: "showAllRecent")
     render("04-inbox.png", invoke: "showInboxSheet")
-    render("05-inbox-all.png", invoke: "showAllInbox")
     render("06-favorites.png", invoke: "showFavorites")
     render("07-dock-manager.png", invoke: "showDockManager")
 }

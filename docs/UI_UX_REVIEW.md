@@ -25,7 +25,6 @@ Evidence used:
   - `previews/02-settings.png`
   - `previews/03-all-recent.png`
   - `previews/04-inbox.png`
-  - `previews/05-inbox-all.png`
   - `previews/06-favorites.png`
   - `previews/toast-processing.png`
   - `previews/toast-success.png`
@@ -34,7 +33,6 @@ Evidence used:
   - `previews/recovery-main.png`
   - `previews/recovery-all-recent.png`
   - `previews/recovery-inbox.png`
-  - `previews/recovery-all-inbox.png`
 - The rebuilt Intel app was launched and inspected through its real macOS
   accessibility tree. The main panel, settings, settings → inbox → back, focus
   behavior, and VoiceOver labels were checked.

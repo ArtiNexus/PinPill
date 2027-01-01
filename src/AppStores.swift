@@ -243,6 +243,7 @@ enum VaultStore {
         let id: String
         let title: String
         let imagePath: String?
+        let modifiedAt: Date
     }
 
     static func savedSlices() -> [SavedSlice] {
@@ -260,13 +261,18 @@ enum VaultStore {
             }
             let imageURL = rootDir.appendingPathComponent("\(id).jpg")
             let imagePath = fm.fileExists(atPath: imageURL.path) ? imageURL.path : nil
-            slices.append(SavedSlice(id: id, title: title, imagePath: imagePath))
+            let modifiedAt = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? Date.distantPast
+            slices.append(
+                SavedSlice(
+                    id: id,
+                    title: title,
+                    imagePath: imagePath,
+                    modifiedAt: modifiedAt
+                )
+            )
         }
-        slices.sort {
-            let a = (try? rootDir.appendingPathComponent("\($0.id).md").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date.distantPast
-            let b = (try? rootDir.appendingPathComponent("\($1.id).md").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date.distantPast
-            return a > b
-        }
+        slices.sort { $0.modifiedAt > $1.modifiedAt }
         return slices
     }
 

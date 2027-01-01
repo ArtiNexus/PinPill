@@ -26,7 +26,6 @@ Evidence:
 - `previews/recovery-main.png`
 - `previews/recovery-all-recent.png`
 - `previews/recovery-inbox.png`
-- `previews/recovery-all-inbox.png`
 
 ## 2. Interaction consistency
 
