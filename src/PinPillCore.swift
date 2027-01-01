@@ -78,6 +78,83 @@ enum CapturePolicy {
     }
 }
 
+enum ScrollIndicatorMath {
+    static func knobHeight(
+        trackHeight: CGFloat,
+        viewportHeight: CGFloat,
+        contentHeight: CGFloat
+    ) -> CGFloat {
+        guard contentHeight > viewportHeight, trackHeight > 0 else { return 0 }
+        return max(26, min(trackHeight, trackHeight * viewportHeight / contentHeight))
+    }
+
+    static func targetOrigin(
+        currentOrigin: CGFloat,
+        downwardDelta: CGFloat,
+        trackHeight: CGFloat,
+        viewportHeight: CGFloat,
+        contentHeight: CGFloat
+    ) -> CGFloat {
+        let overflow = max(0, contentHeight - viewportHeight)
+        guard overflow > 0.5 else { return 0 }
+        let knob = knobHeight(
+            trackHeight: trackHeight,
+            viewportHeight: viewportHeight,
+            contentHeight: contentHeight
+        )
+        let travel = max(1, trackHeight - knob)
+        return min(max(0, currentOrigin + downwardDelta * overflow / travel), overflow)
+    }
+}
+
+enum SelectionRectMath {
+    enum Direction {
+        case left
+        case right
+        case up
+        case down
+    }
+
+    static func adjust(
+        rect: CGRect,
+        within bounds: CGRect,
+        direction: Direction,
+        resize: Bool,
+        step: CGFloat
+    ) -> CGRect {
+        var next = rect
+        switch direction {
+        case .left:
+            if resize {
+                next.size.width = max(12, next.size.width - step)
+            } else {
+                next.origin.x -= step
+            }
+        case .right:
+            if resize {
+                next.size.width = min(bounds.maxX - next.minX, next.size.width + step)
+            } else {
+                next.origin.x += step
+            }
+        case .down:
+            if resize {
+                next.size.height = max(12, next.size.height - step)
+            } else {
+                next.origin.y -= step
+            }
+        case .up:
+            if resize {
+                next.size.height = min(bounds.maxY - next.minY, next.size.height + step)
+            } else {
+                next.origin.y += step
+            }
+        }
+        next.origin.x = min(max(bounds.minX, next.origin.x), max(bounds.minX, bounds.maxX - next.width))
+        next.origin.y = min(max(bounds.minY, next.origin.y), max(bounds.minY, bounds.maxY - next.height))
+        return next
+    }
+}
+
 enum AutoSendPolicy {
     private static let approvalPrefix = "pinpill.autoSendApproved."
 
@@ -117,6 +194,16 @@ enum OnboardingState {
 
     static func markCompleted(defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: completedKey)
+    }
+}
+
+enum FirstUseHints {
+    static let textOnlyThumbnailKey = "pinpill.hint.textOnlyThumbnailShown"
+
+    static func consumeTextOnlyThumbnailHint(defaults: UserDefaults = .standard) -> Bool {
+        guard !defaults.bool(forKey: textOnlyThumbnailKey) else { return false }
+        defaults.set(true, forKey: textOnlyThumbnailKey)
+        return true
     }
 }
 
@@ -516,7 +603,7 @@ func pinResizeCGImage(_ image: CGImage, maxLongEdge: Int) -> CGImage {
     let ratio = Double(maxLongEdge) / Double(longEdge)
     let width = max(1, Int((Double(image.width) * ratio).rounded()))
     let height = max(1, Int((Double(image.height) * ratio).rounded()))
-    let colorSpace = image.colorSpace ?? CGColorSpaceCreateDeviceRGB()
+    let colorSpace = image.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
     guard let context = CGContext(
         data: nil,
         width: width,

@@ -46,6 +46,7 @@ private final class ToastTitleView: NSView {
 final class ToastHUD {
     static var currentWindow: NSWindow?
     private static var processingWindow: NSWindow?
+    static var currentProcessingWindow: NSWindow? { processingWindow }
 
     private enum Tone {
         case success

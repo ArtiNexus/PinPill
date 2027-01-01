@@ -15,6 +15,7 @@ final class PillToggleButton: NSButton {
         title = ""
         isBordered = false
         setButtonType(.toggle)
+        focusRingType = .exterior
         wantsLayer = true
         layer?.cornerRadius = 10
         layer?.masksToBounds = false
@@ -392,11 +393,22 @@ final class PanelHoverRow: NSView {
         self.onPress = onPress
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
+        focusRingType = .exterior
         setAccessibilityLabel(label)
         if let help { setAccessibilityHelp(help) }
     }
 
     override var acceptsFirstResponder: Bool { onPress != nil }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(
+            roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5),
+            xRadius: 8,
+            yRadius: 8
+        ).fill()
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 36 || event.keyCode == 49, let onPress {
@@ -414,12 +426,100 @@ final class PanelHoverRow: NSView {
 }
 
 private final class ScrollIndicatorView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    var onDrag: ((CGFloat) -> Void)?
+    private let thumbLayer = CALayer()
+    private let thumbWidth: CGFloat = 3
+    private var lastY: CGFloat = 0
+    private var isDragging = false
+    private var isHovering = false
+    private var trackingAreaRef: NSTrackingArea?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.clear.cgColor
+        thumbLayer.cornerRadius = thumbWidth / 2
+        thumbLayer.backgroundColor = NSColor.white.withAlphaComponent(0.24).cgColor
+        layer?.addSublayer(thumbLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        thumbLayer.frame = NSRect(
+            x: bounds.width - thumbWidth,
+            y: 0,
+            width: thumbWidth,
+            height: bounds.height
+        )
+        CATransaction.commit()
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let old = trackingAreaRef { removeTrackingArea(old) }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .openHand)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovering = true
+        updateThumb()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovering = false
+        updateThumb()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        isDragging = true
+        lastY = convert(event.locationInWindow, from: nil).y
+        NSCursor.closedHand.push()
+        updateThumb()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isDragging else { return }
+        let currentY = convert(event.locationInWindow, from: nil).y
+        let downwardDelta = lastY - currentY
+        lastY = currentY
+        onDrag?(downwardDelta)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        isDragging = false
+        NSCursor.pop()
+        updateThumb()
+    }
+
+    private func updateThumb() {
+        let alpha: CGFloat = isDragging ? 0.58 : (isHovering ? 0.40 : 0.24)
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.12)
+        thumbLayer.backgroundColor = NSColor.white.withAlphaComponent(alpha).cgColor
+        CATransaction.commit()
+    }
 }
 
 final class SlimScrollView: NSScrollView {
     private let indicator = ScrollIndicatorView()
-    private let indicatorWidth: CGFloat = 3
+    private let indicatorHitWidth: CGFloat = 10
     private let indicatorInset: CGFloat = 4
 
     override init(frame frameRect: NSRect) {
@@ -433,11 +533,29 @@ final class SlimScrollView: NSScrollView {
     }
 
     private func configureIndicator() {
-        indicator.wantsLayer = true
-        indicator.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.24).cgColor
-        indicator.layer?.cornerRadius = indicatorWidth / 2
+        indicator.onDrag = { [weak self] downwardDelta in
+            self?.dragIndicator(downwardDelta: downwardDelta)
+        }
         indicator.isHidden = true
         addSubview(indicator)
+    }
+
+    private func dragIndicator(downwardDelta: CGFloat) {
+        guard let documentView else { return }
+        let viewportHeight = contentView.bounds.height
+        let contentHeight = max(documentView.bounds.height, documentView.frame.height)
+        let overflow = contentHeight - viewportHeight
+        guard overflow > 0.5 else { return }
+        let trackHeight = max(1, bounds.height - indicatorInset * 2)
+        let nextOrigin = ScrollIndicatorMath.targetOrigin(
+            currentOrigin: contentView.bounds.origin.y,
+            downwardDelta: downwardDelta,
+            trackHeight: trackHeight,
+            viewportHeight: viewportHeight,
+            contentHeight: contentHeight
+        )
+        contentView.scroll(to: NSPoint(x: contentView.bounds.origin.x, y: nextOrigin))
+        reflectScrolledClipView(contentView)
     }
 
     override func layout() {
@@ -465,16 +583,21 @@ final class SlimScrollView: NSScrollView {
         }
 
         let trackHeight = max(1, bounds.height - indicatorInset * 2)
-        let knobHeight = max(26, min(trackHeight, trackHeight * viewportHeight / contentHeight))
+        let knobHeight = ScrollIndicatorMath.knobHeight(
+            trackHeight: trackHeight,
+            viewportHeight: viewportHeight,
+            contentHeight: contentHeight
+        )
         let progress = max(0, min(1, contentView.bounds.origin.y / overflow))
         let travel = max(0, trackHeight - knobHeight)
         indicator.isHidden = false
         indicator.frame = NSRect(
-            x: bounds.width - indicatorInset - indicatorWidth,
+            x: bounds.width - indicatorInset - indicatorHitWidth,
             y: indicatorInset + progress * travel,
-            width: indicatorWidth,
+            width: indicatorHitWidth,
             height: knobHeight
         )
+        indicator.needsLayout = true
     }
 }
 
@@ -502,6 +625,7 @@ final class PressableCardView: NSView {
         layer?.addSublayer(overlayLayer)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
+        focusRingType = .exterior
     }
 
     required init?(coder: NSCoder) {
@@ -555,6 +679,16 @@ final class PressableCardView: NSView {
     }
 
     override var acceptsFirstResponder: Bool { onClick != nil }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+
+    override func drawFocusRingMask() {
+        NSBezierPath(
+            roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5),
+            xRadius: max(0, overlayCornerRadius),
+            yRadius: max(0, overlayCornerRadius)
+        ).fill()
+    }
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 36 || event.keyCode == 49, let onClick {
@@ -611,6 +745,7 @@ final class ClosureButton: NSButton {
         self.setAccessibilityLabel(tooltip)
         self.isBordered = false
         self.imagePosition = .imageOnly
+        self.focusRingType = .exterior
         self.wantsLayer = true
         self.layer?.cornerRadius = 6
         self.layer?.backgroundColor = NSColor.clear.cgColor
@@ -672,6 +807,8 @@ final class MenuPopoverController: NSViewController {
 
     // Header
     private let gearDot = NSView()
+    private weak var onboardingPrimaryRef: NSButton?
+    private weak var captureCardRef: PressableCardView?
 
     private let inboxBadge = CountBadgeView()
     private weak var inboxIconButton: NSButton?
@@ -780,7 +917,7 @@ final class MenuPopoverController: NSViewController {
 
             if let ctx = NSGraphicsContext.current?.cgContext,
                let gradient = CGGradient(
-                   colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                   colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
                    colors: [
                        NSColor.white.withAlphaComponent(0.58).cgColor,
                        NSColor.white.withAlphaComponent(0.0).cgColor,
@@ -872,6 +1009,7 @@ final class MenuPopoverController: NSViewController {
         b.toolTip = tooltip
         b.setAccessibilityLabel(tooltip)
         b.wantsLayer = true
+        b.focusRingType = .exterior
         b.layer?.cornerRadius = 7
         b.layer?.backgroundColor = bg.cgColor
         b.frame = NSRect(x: x, y: y, width: size, height: size)
@@ -919,6 +1057,7 @@ final class MenuPopoverController: NSViewController {
         b.wantsLayer = true
         b.font = NSFont.systemFont(ofSize: 11.4, weight: .medium)
         b.contentTintColor = tint
+        b.focusRingType = .exterior
         b.layer?.cornerRadius = 7
         b.layer?.backgroundColor = bg.cgColor
         b.target = self
@@ -1092,6 +1231,30 @@ final class MenuPopoverController: NSViewController {
         return sfIcon(symbol, size: IconMetrics.dockSystem, tint: tint, relief: true)
     }
 
+    private func firstFocusable(in root: NSView) -> NSView? {
+        if root.isHidden { return nil }
+        if let button = root as? NSButton, button.isEnabled {
+            return button
+        }
+        if let card = root as? PressableCardView, card.onClick != nil {
+            return card
+        }
+        if let row = root as? PanelHoverRow, row.onPress != nil {
+            return row
+        }
+        for child in root.subviews {
+            if let match = firstFocusable(in: child) { return match }
+        }
+        return nil
+    }
+
+    private func initialFocusTarget(for target: NSView) -> NSView? {
+        if target === onboardingView { return onboardingPrimaryRef }
+        if target === mainView { return captureCardRef }
+        if target === settingsView { return scSwitch }
+        return firstFocusable(in: target)
+    }
+
     private func showOnly(_ target: NSView) {
         let newH: CGFloat
         if target === onboardingView { newH = onboardingH }
@@ -1162,6 +1325,15 @@ final class MenuPopoverController: NSViewController {
         allRecentView.isHidden = (target !== allRecentView)
         favoritesView.isHidden = (target !== favoritesView)
         allInboxView.isHidden = (target !== allInboxView)
+
+        if let window = view.window {
+            window.autorecalculatesKeyViewLoop = true
+            window.recalculateKeyViewLoop()
+            if let focus = initialFocusTarget(for: target) {
+                window.initialFirstResponder = focus
+                window.makeFirstResponder(focus)
+            }
+        }
     }
 
     override func loadView() {
@@ -1247,6 +1419,7 @@ final class MenuPopoverController: NSViewController {
         guideStart.setAccessibilityLabel("开始划选，Command Shift 2")
         guideStart.setAccessibilityHelp("关闭引导并立即定格当前屏幕")
         onboardingView.addSubview(guideStart)
+        onboardingPrimaryRef = guideStart
 
         let guideLater = NSButton(title: "稍后", target: self, action: #selector(tapOnboardingDone))
         guideLater.isBordered = false
@@ -1336,6 +1509,7 @@ final class MenuPopoverController: NSViewController {
         capture.setAccessibilityLabel("划选区域，快捷键 Command Shift 2")
         capture.setAccessibilityHelp("定格当前屏幕并拖动选择要发送给 AI 的区域")
         mainView.addSubview(capture)
+        captureCardRef = capture
 
         let recentTitle = NSTextField(labelWithString: "最近截图")
         recentTitle.font = NSFont.systemFont(ofSize: 10.8, weight: .semibold)
@@ -1347,6 +1521,7 @@ final class MenuPopoverController: NSViewController {
         viewAllRecentBtn.target = self
         viewAllRecentBtn.action = #selector(showAllRecent)
         viewAllRecentBtn.isBordered = false
+        viewAllRecentBtn.focusRingType = .exterior
         viewAllRecentBtn.alignment = .right
         viewAllRecentBtn.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         viewAllRecentBtn.attributedTitle = NSAttributedString(
@@ -1414,6 +1589,7 @@ final class MenuPopoverController: NSViewController {
         inboxPackBtn.imagePosition = .imageLeft
         inboxPackBtn.imageHugsTitle = true
         inboxPackBtn.isBordered = false
+        inboxPackBtn.focusRingType = .exterior
         inboxPackBtn.wantsLayer = true
         inboxPackBtn.font = NSFont.systemFont(ofSize: 12.5, weight: .bold)
         inboxPackBtn.contentTintColor = .white
@@ -1445,6 +1621,7 @@ final class MenuPopoverController: NSViewController {
         clearInboxBtn.imagePosition = .imageLeft
         clearInboxBtn.imageHugsTitle = true
         clearInboxBtn.isBordered = false
+        clearInboxBtn.focusRingType = .exterior
         clearInboxBtn.wantsLayer = true
         clearInboxBtn.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         clearInboxBtn.contentTintColor = danger
@@ -1604,7 +1781,7 @@ final class MenuPopoverController: NSViewController {
             hit.addSubview(chev)
             let actionButton = NSButton(title: "", target: self, action: action)
             actionButton.isBordered = false
-            actionButton.focusRingType = .none
+            actionButton.focusRingType = .exterior
             actionButton.imagePosition = .noImage
             actionButton.wantsLayer = true
             actionButton.layer?.backgroundColor = NSColor.clear.cgColor
@@ -1640,6 +1817,7 @@ final class MenuPopoverController: NSViewController {
         quitBtn.alignment = .center
         quitBtn.setAccessibilityLabel("退出")
         quitBtn.isBordered = false
+        quitBtn.focusRingType = .exterior
         quitBtn.wantsLayer = true
         quitBtn.font = NSFont.systemFont(ofSize: 13, weight: .medium)
         quitBtn.contentTintColor = danger
@@ -2289,8 +2467,8 @@ final class MenuPopoverController: NSViewController {
             inboxEmptyLabel.isHidden = false
             inboxEmptyLabel.stringValue = loadResult.warning ?? "暂存箱是空的"
             if loadResult.warning != nil {
-                inboxEmptyLabel.frame = NSRect(x: 8, y: 45, width: cardWidth - 16, height: 17)
-                inboxRecovery.frame = NSRect(x: 0, y: 9, width: cardWidth, height: 28)
+                inboxEmptyLabel.frame = NSRect(x: 8, y: 10, width: cardWidth - 16, height: 17)
+                inboxRecovery.frame = NSRect(x: 0, y: 42, width: cardWidth, height: 28)
                 configureRecovery(
                     inboxRecovery,
                     folderTitle: "打开暂存箱目录",

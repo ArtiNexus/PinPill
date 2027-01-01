@@ -41,14 +41,14 @@ enum RouteAction: String, CaseIterable {
 
     var ringColor: NSColor {
         switch self {
-        case .antigravity: return NSColor(calibratedRed: 0.40, green: 0.91, blue: 0.98, alpha: 1.0)
-        case .codex:       return NSColor(calibratedRed: 0.25, green: 0.88, blue: 0.60, alpha: 1.0)
-        case .claude:      return NSColor(calibratedRed: 0.96, green: 0.62, blue: 0.42, alpha: 1.0)
-        case .chrome:      return NSColor(calibratedRed: 0.42, green: 0.68, blue: 1.00, alpha: 1.0)
-        case .obsidian:    return NSColor(calibratedRed: 0.72, green: 0.56, blue: 0.98, alpha: 1.0)
+        case .antigravity: return NSColor(srgbRed: 0.40, green: 0.91, blue: 0.98, alpha: 1.0)
+        case .codex:       return NSColor(srgbRed: 0.25, green: 0.88, blue: 0.60, alpha: 1.0)
+        case .claude:      return NSColor(srgbRed: 0.96, green: 0.62, blue: 0.42, alpha: 1.0)
+        case .chrome:      return NSColor(srgbRed: 0.42, green: 0.68, blue: 1.00, alpha: 1.0)
+        case .obsidian:    return NSColor(srgbRed: 0.72, green: 0.56, blue: 0.98, alpha: 1.0)
         case .inbox:       return PinPillTheme.amber
-        case .clipboard:   return NSColor(calibratedWhite: 0.82, alpha: 1.0)
-        default:           return NSColor(calibratedRed: 0.40, green: 0.91, blue: 0.98, alpha: 1.0)
+        case .clipboard:   return NSColor(srgbRed: 0.82, green: 0.82, blue: 0.82, alpha: 1.0)
+        default:           return NSColor(srgbRed: 0.40, green: 0.91, blue: 0.98, alpha: 1.0)
         }
     }
 

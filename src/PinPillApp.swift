@@ -609,7 +609,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .clipboard:
             show(bundle.copiedToClipboard ? "已复制到剪贴板" : "复制到剪贴板失败 · 详情见日志")
         case .textOnly:
-            show(bundle.copiedToClipboard ? "纯文字模式 · 不发送图片（本地保留缩略图）" : "纯文字已提取 · 复制失败")
+            if bundle.copiedToClipboard {
+                show(
+                    FirstUseHints.consumeTextOnlyThumbnailHint()
+                        ? "纯文字已复制 · 不发图，仅在最近截图保留缩略图"
+                        : "纯文字已复制"
+                )
+            } else {
+                show("纯文字已提取 · 复制失败")
+            }
         case .hdImage:
             show(bundle.copiedToClipboard ? "高清图文包已就绪" : "高清图文包已生成 · 复制失败")
         }

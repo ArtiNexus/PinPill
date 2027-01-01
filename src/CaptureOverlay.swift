@@ -12,6 +12,9 @@ final class DockOrbButton: NSView {
     let badgeCount: Int
     let isLastUsed: Bool
     let isAccent: Bool
+    var isKeyboardHighlighted = false {
+        didSet { needsDisplay = true }
+    }
     private var currentScale: CGFloat = 1.0
     private var targetScale: CGFloat = 1.0
     private var velocity: CGFloat = 0.0
@@ -81,8 +84,8 @@ final class DockOrbButton: NSView {
         // 1. Soft spherical drop shadow
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: -3), blur: 7,
-                      color: NSColor(calibratedWhite: 0, alpha: 0.45).cgColor)
-        ctx.setFillColor(NSColor(calibratedRed: 0.14, green: 0.16, blue: 0.22, alpha: 0.95).cgColor)
+                      color: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45).cgColor)
+        ctx.setFillColor(NSColor(srgbRed: 0.14, green: 0.16, blue: 0.22, alpha: 0.95).cgColor)
         ctx.fillEllipse(in: orbRect)
         ctx.restoreGState()
 
@@ -92,16 +95,20 @@ final class DockOrbButton: NSView {
         ctx.clip()
 
         if isAppIcon {
-            ctx.setFillColor(NSColor(calibratedWhite: 0.16, alpha: 1.0).cgColor)
+            ctx.setFillColor(NSColor(srgbRed: 0.16, green: 0.16, blue: 0.16, alpha: 1.0).cgColor)
             ctx.fill(orbRect)
             iconImage.draw(in: orbRect.insetBy(dx: -4.2, dy: -4.2), from: .zero, operation: .sourceOver, fraction: 1.0)
         } else {
             let baseColors: [CGColor] = isAccent
                 ? [PinPillTheme.amberBright.cgColor,
                    PinPillTheme.amberDeep.cgColor]
-                : [NSColor(calibratedRed: 0.32, green: 0.38, blue: 0.50, alpha: 1.0).cgColor,
-                   NSColor(calibratedRed: 0.13, green: 0.16, blue: 0.24, alpha: 1.0).cgColor]
-            let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: baseColors as CFArray, locations: [0, 1])!
+                : [NSColor(srgbRed: 0.32, green: 0.38, blue: 0.50, alpha: 1.0).cgColor,
+                   NSColor(srgbRed: 0.13, green: 0.16, blue: 0.24, alpha: 1.0).cgColor]
+            let grad = CGGradient(
+                colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                colors: baseColors as CFArray,
+                locations: [0, 1]
+            )!
             ctx.drawRadialGradient(grad, startCenter: CGPoint(x: orbRect.midX - 4, y: orbRect.midY + 6),
                                    startRadius: 1.5, endCenter: CGPoint(x: orbRect.midX, y: orbRect.midY),
                                    endRadius: orbRect.width * 0.65, options: [.drawsAfterEndLocation])
@@ -109,9 +116,9 @@ final class DockOrbButton: NSView {
         }
 
         // 3. Liquid Bead lower refraction vignette
-        if let vig = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                colors: [NSColor(calibratedWhite: 0, alpha: 0).cgColor,
-                                         NSColor(calibratedWhite: 0, alpha: 0.32).cgColor] as CFArray,
+        if let vig = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                colors: [NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0).cgColor,
+                                         NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.32).cgColor] as CFArray,
                                 locations: [0.40, 1.0]) {
             ctx.drawRadialGradient(vig, startCenter: CGPoint(x: orbRect.midX, y: orbRect.midY + 4),
                                    startRadius: orbRect.width * 0.10, endCenter: CGPoint(x: orbRect.midX, y: orbRect.midY),
@@ -122,9 +129,9 @@ final class DockOrbButton: NSView {
         let glossRect = CGRect(x: orbRect.minX + 3.5, y: orbRect.midY + 1.5, width: orbRect.width - 7, height: orbRect.height * 0.38)
         ctx.addPath(CGPath(ellipseIn: glossRect, transform: nil))
         ctx.clip()
-        if let gg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                               colors: [NSColor(calibratedWhite: 1, alpha: 0.58).cgColor,
-                                        NSColor(calibratedWhite: 1, alpha: 0.04).cgColor] as CFArray,
+        if let gg = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+                               colors: [NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.58).cgColor,
+                                        NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.04).cgColor] as CFArray,
                                locations: [0, 1]) {
             ctx.drawLinearGradient(gg, start: CGPoint(x: glossRect.midX, y: glossRect.maxY),
                                    end: CGPoint(x: glossRect.midX, y: glossRect.minY), options: [])
@@ -134,12 +141,12 @@ final class DockOrbButton: NSView {
         // 5. Crisp Liquid Bead glass rim (glowing target color when last-used or hovered)
         ctx.saveGState()
         ctx.addPath(CGPath(ellipseIn: orbRect, transform: nil))
-        if isLastUsed || currentScale > 1.12 {
+        if isLastUsed || isKeyboardHighlighted || currentScale > 1.12 {
             ctx.setShadow(offset: .zero, blur: 6, color: action.ringColor.withAlphaComponent(0.8).cgColor)
             ctx.setStrokeColor(action.ringColor.cgColor)
-            ctx.setLineWidth(isLastUsed ? 1.8 : 1.4)
+            ctx.setLineWidth(isKeyboardHighlighted ? 2.0 : (isLastUsed ? 1.8 : 1.4))
         } else {
-            ctx.setStrokeColor(NSColor(calibratedWhite: 1.0, alpha: 0.52).cgColor)
+            ctx.setStrokeColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.52).cgColor)
             ctx.setLineWidth(1.0)
         }
         ctx.strokePath()
@@ -197,6 +204,8 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     private var selectionRect: CGRect = .zero
     private var isDragging = false
     private var isLocked = false
+    private var keyboardSelectionActive = false
+    private var keyboardOrbIndex = 0
 
     // Subtle 100ms shutter white flash
     private let shutterView = NSView()
@@ -230,6 +239,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         self.onCommit = onCommit
         self.onCancel = onCancel
         super.init(frame: frame)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("PinPill 冻结屏幕划选")
+        setAccessibilityHelp("拖动鼠标或用方向键建立选区；确认后用方向键切换目标，回车执行，Esc 取消")
         setupDockAndMorphComposer()
         setupShutterFlash()
     }
@@ -247,9 +259,12 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     }
 
     private func setupShutterFlash() {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            return
+        }
         shutterView.frame = bounds
         shutterView.wantsLayer = true
-        shutterView.layer?.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 0.22).cgColor
+        shutterView.layer?.backgroundColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.22).cgColor
         addSubview(shutterView)
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.14
@@ -278,9 +293,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         dockShell.state = .active
         dockShell.wantsLayer = true
         dockShell.layer?.cornerRadius = 21
-        dockShell.layer?.backgroundColor = NSColor(calibratedRed: 0.06, green: 0.07, blue: 0.10, alpha: 0.68).cgColor
+        dockShell.layer?.backgroundColor = NSColor(srgbRed: 0.06, green: 0.07, blue: 0.10, alpha: 0.68).cgColor
         dockShell.layer?.borderWidth = 1
-        dockShell.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.24).cgColor
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.24).cgColor
         dockShell.layer?.shadowColor = NSColor.black.cgColor
         dockShell.layer?.shadowOpacity = 0.45
         dockShell.layer?.shadowRadius = 16
@@ -350,7 +365,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         composerField.placeholderAttributedString = NSAttributedString(
             string: "补充你的问题（留空回车 = 默认解读 · Esc 返回）",
             attributes: [
-                .foregroundColor: NSColor(calibratedWhite: 1.0, alpha: 0.44),
+                .foregroundColor: NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.44),
                 .font: NSFont.systemFont(ofSize: 12.5)
             ]
         )
@@ -363,7 +378,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         composerSendBtn.font = NSFont.systemFont(ofSize: 14, weight: .bold)
         composerSendBtn.contentTintColor = .white
         composerSendBtn.layer?.cornerRadius = 15
-        composerSendBtn.layer?.backgroundColor = NSColor(calibratedRed: 0.24, green: 0.56, blue: 0.98, alpha: 0.95).cgColor
+        composerSendBtn.layer?.backgroundColor = NSColor(srgbRed: 0.24, green: 0.56, blue: 0.98, alpha: 0.95).cgColor
         composerSendBtn.frame = NSRect(x: 382, y: 10, width: 36, height: 32)
         composerSendBtn.target = self
         composerSendBtn.action = #selector(submitComposer)
@@ -377,9 +392,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         // 3. Semantic Hover Card ("Target · Intent")
         semanticCard.wantsLayer = true
         semanticCard.layer?.cornerRadius = 11
-        semanticCard.layer?.backgroundColor = NSColor(calibratedWhite: 0.05, alpha: 0.88).cgColor
+        semanticCard.layer?.backgroundColor = NSColor(srgbRed: 0.05, green: 0.05, blue: 0.05, alpha: 0.88).cgColor
         semanticCard.layer?.borderWidth = 1
-        semanticCard.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.16).cgColor
+        semanticCard.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.16).cgColor
         semanticCard.isHidden = true
 
         semanticTitle.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
@@ -396,6 +411,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         let dockW = orbRow.frame.width
         let dockH: CGFloat = 42
         let targetIndex = orbButtons.firstIndex(where: { $0.action == lastUsed }) ?? 0
+        keyboardOrbIndex = targetIndex
         let orbCenterInDock = 8 + CGFloat(targetIndex) * (orbSize + orbGap) + orbSize / 2
 
         var dx = anchorPoint.x - orbCenterInDock
@@ -409,10 +425,11 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         dockShell.layer?.cornerRadius = 21
         orbRow.isHidden = false
         composerRow.isHidden = true
-        dockShell.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.24).cgColor
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.24).cgColor
         dockShell.isHidden = false
 
-        for orb in orbButtons {
+        for (index, orb) in orbButtons.enumerated() {
+            orb.isKeyboardHighlighted = index == targetIndex
             orb.setTargetScale(orb.action == lastUsed ? 1.24 : 1.0)
         }
         showSemanticCard(for: orbButtons[targetIndex])
@@ -440,6 +457,35 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         semanticCard.isHidden = false
     }
 
+    private func updateKeyboardOrb(index: Int) {
+        guard !orbButtons.isEmpty else { return }
+        let normalized = (index % orbButtons.count + orbButtons.count) % orbButtons.count
+        keyboardOrbIndex = normalized
+        for (i, orb) in orbButtons.enumerated() {
+            orb.isKeyboardHighlighted = i == normalized
+            orb.setTargetScale(i == normalized ? 1.24 : 1.0)
+        }
+        showSemanticCard(for: orbButtons[normalized])
+        ensureAnimTimer()
+    }
+
+    private func moveKeyboardOrb(by delta: Int) {
+        updateKeyboardOrb(index: keyboardOrbIndex + delta)
+    }
+
+    private func activateOrb(at index: Int) {
+        guard orbButtons.indices.contains(index) else { return }
+        let orb = orbButtons[index]
+        let chosen = orb.action
+        UserMemory.lastUsed = chosen
+        if chosen == .antigravity || chosen == .codex || chosen == .claude {
+            morphIntoComposer(for: chosen, icon: orb.iconImage)
+        } else {
+            stopAnimTimer()
+            onCommit(selectionRect, chosen, nil)
+        }
+    }
+
     /// IN-PLACE MORPH: smoothly transforms the Dock shell itself into the prompt input bar!
     private func morphIntoComposer(for action: RouteAction, icon: NSImage) {
         pendingAIAction = action
@@ -459,29 +505,44 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         composerRow.isHidden = false
         composerRow.frame.size.width = cw
 
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.20
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            dockShell.animator().frame = targetFrame
-        }, completionHandler: { [weak self] in
-            guard let self = self else { return }
-            self.window?.makeFirstResponder(self.composerField)
-        })
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            dockShell.frame = targetFrame
+            window?.makeFirstResponder(composerField)
+        } else {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.20
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                dockShell.animator().frame = targetFrame
+            }, completionHandler: { [weak self] in
+                guard let self = self else { return }
+                self.window?.makeFirstResponder(self.composerField)
+            })
+        }
     }
 
     func handleEscape() {
         if pendingAIAction != nil {
+            let previousAction = pendingAIAction
             pendingAIAction = nil
             composerRow.isHidden = true
             orbRow.isHidden = false
-            dockShell.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.24).cgColor
+            dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.24).cgColor
             dockShell.layer?.cornerRadius = 21
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.18
-                dockShell.animator().frame = normalDockFrame
-            }, completionHandler: { [weak self] in
-                self?.window?.makeFirstResponder(self)
-            })
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                dockShell.frame = normalDockFrame
+                window?.makeFirstResponder(self)
+            } else {
+                NSAnimationContext.runAnimationGroup({ ctx in
+                    ctx.duration = 0.18
+                    dockShell.animator().frame = normalDockFrame
+                }, completionHandler: { [weak self] in
+                    self?.window?.makeFirstResponder(self)
+                })
+            }
+            if let previousAction,
+               let index = orbButtons.firstIndex(where: { $0.action == previousAction }) {
+                updateKeyboardOrb(index: index)
+            }
         } else {
             stopAnimTimer()
             onCancel()
@@ -509,6 +570,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     }
 
     private func ensureAnimTimer() {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return }
         if animTimer != nil { return }
         animTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
@@ -530,6 +592,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         var closestDist: CGFloat = .greatestFiniteMagnitude
 
         for orb in orbButtons {
+            orb.isKeyboardHighlighted = false
             let center = CGPoint(x: dockShell.frame.minX + orb.frame.midX, y: dockShell.frame.minY + orb.frame.midY)
             let dist = hypot(p.x - center.x, p.y - center.y)
             if dist < closestDist { closestDist = dist; closest = orb }
@@ -551,7 +614,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         ctx.draw(frozenImage, in: bounds)
 
         // Subtle dark vignette veil over unselected area
-        ctx.setFillColor(NSColor(calibratedWhite: 0.02, alpha: 0.36).cgColor)
+        ctx.setFillColor(NSColor(srgbRed: 0.02, green: 0.02, blue: 0.02, alpha: 0.36).cgColor)
         if selectionRect.width > 2 && selectionRect.height > 2 {
             let path = CGMutablePath()
             path.addRect(bounds)
@@ -596,7 +659,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             if dy + pillH > bounds.height - 8 { dy = r.maxY - pillH - 6 }
             let dRect = CGRect(x: max(8, r.minX), y: dy, width: pillW, height: pillH)
             let dPath = NSBezierPath(roundedRect: dRect, xRadius: 10, yRadius: 10)
-            NSColor(calibratedWhite: 0.05, alpha: 0.82).setFill()
+            NSColor(srgbRed: 0.05, green: 0.05, blue: 0.05, alpha: 0.82).setFill()
             dPath.fill()
             PinPillTheme.amber.withAlphaComponent(0.45).setStroke()
             dPath.lineWidth = 1
@@ -604,7 +667,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             dimStr.draw(at: CGPoint(x: dRect.minX + 7, y: dRect.minY + 3.5), withAttributes: dAttrs)
         } else {
             ctx.fill(bounds)
-            let hint = "已定格 · 左键划选 · Esc 取消"
+            let hint = "已定格 · 左键划选，或按方向键框选 · Esc 取消"
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 13, weight: .medium),
                 .foregroundColor: PinPillTheme.ink
@@ -612,12 +675,44 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             let sz = (hint as NSString).size(withAttributes: attrs)
             let badgeRect = CGRect(x: (bounds.width - sz.width) / 2 - 16, y: bounds.height - 62, width: sz.width + 32, height: 32)
             let badgePath = NSBezierPath(roundedRect: badgeRect, xRadius: 16, yRadius: 16)
-            NSColor(calibratedWhite: 0.05, alpha: 0.76).setFill()
+            NSColor(srgbRed: 0.05, green: 0.05, blue: 0.05, alpha: 0.76).setFill()
             badgePath.fill()
             PinPillTheme.amber.withAlphaComponent(0.45).setStroke()
             badgePath.lineWidth = 1
             badgePath.stroke()
             (hint as NSString).draw(at: CGPoint(x: badgeRect.minX + 16, y: badgeRect.minY + 8), withAttributes: attrs)
+        }
+
+        if isLocked && pendingAIAction == nil && !dockShell.isHidden {
+            let legend = "T 文字   H 高清图   S 暂存   G 搜索   C 剪贴板   ↵ 确认"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: PinPillTheme.ink.withAlphaComponent(0.88)
+            ]
+            let sz = (legend as NSString).size(withAttributes: attrs)
+            let legendW = sz.width + 24
+            let legendH: CGFloat = 28
+            let legendY = dockShell.frame.minY > 64 ? bounds.minY + 20 : bounds.maxY - legendH - 20
+            let legendRect = CGRect(
+                x: (bounds.width - legendW) / 2,
+                y: legendY,
+                width: legendW,
+                height: legendH
+            )
+            let legendPath = NSBezierPath(
+                roundedRect: legendRect,
+                xRadius: legendH / 2,
+                yRadius: legendH / 2
+            )
+            NSColor(srgbRed: 0.05, green: 0.055, blue: 0.065, alpha: 0.82).setFill()
+            legendPath.fill()
+            PinPillTheme.amber.withAlphaComponent(0.50).setStroke()
+            legendPath.lineWidth = 1
+            legendPath.stroke()
+            (legend as NSString).draw(
+                at: CGPoint(x: legendRect.minX + 12, y: legendRect.minY + 5.5),
+                withAttributes: attrs
+            )
         }
         ctx.restoreGState()
     }
@@ -630,6 +725,8 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         selectionRect = CGRect(origin: p, size: .zero)
         isDragging = true
         isLocked = false
+        keyboardSelectionActive = false
+        for orb in orbButtons { orb.isKeyboardHighlighted = false }
         dockShell.isHidden = true
         semanticCard.isHidden = true
         needsDisplay = true
@@ -660,25 +757,93 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
 
     override func rightMouseDown(with event: NSEvent) { handleEscape() }
 
+    private func ensureKeyboardSelection() {
+        guard selectionRect.width < 12 || selectionRect.height < 12 else { return }
+        let width = min(420, max(180, bounds.width * 0.32))
+        let height = min(260, max(110, bounds.height * 0.24))
+        selectionRect = CGRect(
+            x: (bounds.width - width) / 2,
+            y: (bounds.height - height) / 2,
+            width: width,
+            height: height
+        )
+    }
+
+    private func adjustKeyboardSelection(keyCode: UInt16, resize: Bool) {
+        ensureKeyboardSelection()
+        keyboardSelectionActive = true
+        let step: CGFloat = 12
+        let direction: SelectionRectMath.Direction
+        switch keyCode {
+        case 123: direction = .left
+        case 124: direction = .right
+        case 125: direction = .down
+        case 126: direction = .up
+        default: return
+        }
+        selectionRect = SelectionRectMath.adjust(
+            rect: selectionRect,
+            within: bounds,
+            direction: direction,
+            resize: resize,
+            step: step
+        )
+        needsDisplay = true
+    }
+
+    private func commitShortcut(_ action: RouteAction) {
+        stopAnimTimer()
+        UserMemory.lastUsed = action
+        onCommit(selectionRect, action, nil)
+    }
+
     override func keyDown(with event: NSEvent) {
+        let arrows: [UInt16] = [123, 124, 125, 126]
+        if !isLocked && arrows.contains(event.keyCode) {
+            adjustKeyboardSelection(
+                keyCode: event.keyCode,
+                resize: event.modifierFlags.contains(.shift)
+            )
+            return
+        }
+        if event.keyCode == 48 && !isLocked {
+            ensureKeyboardSelection()
+            keyboardSelectionActive = true
+            needsDisplay = true
+            return
+        }
+        if isLocked && arrows.contains(event.keyCode) {
+            let delta = (event.keyCode == 123 || event.keyCode == 126) ? -1 : 1
+            moveKeyboardOrb(by: delta)
+            return
+        }
+        if isLocked && event.keyCode == 48 {
+            moveKeyboardOrb(by: 1)
+            return
+        }
+
         switch event.keyCode {
         case 53: handleEscape()
         case 36, 76:
             if isLocked {
-                let last = UserMemory.lastUsed
-                if last == .antigravity || last == .codex || last == .claude {
-                    if let orb = orbButtons.first(where: { $0.action == last }) {
-                        morphIntoComposer(for: last, icon: orb.iconImage)
-                    }
-                } else {
-                    stopAnimTimer(); onCommit(selectionRect, last, nil)
-                }
+                activateOrb(at: keyboardOrbIndex)
+            } else if keyboardSelectionActive,
+                      selectionRect.width >= 12,
+                      selectionRect.height >= 12 {
+                isLocked = true
+                keyboardSelectionActive = false
+                positionDockAlignedToLastUsed(
+                    anchorPoint: CGPoint(x: selectionRect.midX, y: selectionRect.minY)
+                )
+                needsDisplay = true
             }
-        case 17: if isLocked { stopAnimTimer(); onCommit(selectionRect, .textOnly, nil) }
-        case 4:  if isLocked { stopAnimTimer(); onCommit(selectionRect, .hdImage, nil) }
-        case 1:  if isLocked { stopAnimTimer(); UserMemory.lastUsed = .inbox; onCommit(selectionRect, .inbox, nil) }
-        case 5:  if isLocked { stopAnimTimer(); UserMemory.lastUsed = .chrome; onCommit(selectionRect, .chrome, nil) }
-        case 8:  if isLocked { stopAnimTimer(); UserMemory.lastUsed = .clipboard; onCommit(selectionRect, .clipboard, nil) }
+        case 17: if isLocked { commitShortcut(.textOnly) }
+        case 4:  if isLocked { commitShortcut(.hdImage) }
+        case 1:  if isLocked { commitShortcut(.inbox) }
+        case 5:  if isLocked { commitShortcut(.chrome) }
+        case 8:  if isLocked { commitShortcut(.clipboard) }
+        case 49:
+            if isLocked { activateOrb(at: keyboardOrbIndex) }
         default: break
         }
     }

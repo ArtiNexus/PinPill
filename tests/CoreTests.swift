@@ -143,6 +143,50 @@ expect(
     "explicit HD mode overrides auto funnel"
 )
 
+// Scroll indicator and keyboard selection geometry
+expect(
+    ScrollIndicatorMath.knobHeight(trackHeight: 300, viewportHeight: 200, contentHeight: 800) == 75,
+    "slim scrollbar knob scales with the visible fraction"
+)
+let draggedScrollOrigin = ScrollIndicatorMath.targetOrigin(
+    currentOrigin: 0,
+    downwardDelta: 100,
+    trackHeight: 300,
+    viewportHeight: 200,
+    contentHeight: 800
+)
+expect(
+    abs(draggedScrollOrigin - 266.667) < 0.01,
+    "dragging the slim scrollbar moves the viewport proportionally"
+)
+expect(
+    ScrollIndicatorMath.targetOrigin(
+        currentOrigin: 0,
+        downwardDelta: -100,
+        trackHeight: 300,
+        viewportHeight: 200,
+        contentHeight: 800
+    ) == 0,
+    "dragging above the top clamps the viewport origin"
+)
+let selectionBounds = CGRect(x: 0, y: 0, width: 600, height: 400)
+let movedSelection = SelectionRectMath.adjust(
+    rect: CGRect(x: 10, y: 10, width: 120, height: 80),
+    within: selectionBounds,
+    direction: .left,
+    resize: false,
+    step: 20
+)
+expect(movedSelection.minX == 0, "keyboard selection cannot move outside the screen")
+let resizedSelection = SelectionRectMath.adjust(
+    rect: CGRect(x: 10, y: 10, width: 120, height: 80),
+    within: selectionBounds,
+    direction: .right,
+    resize: true,
+    step: 20
+)
+expect(resizedSelection.width == 140, "Shift plus arrow adjusts keyboard selection size")
+
 // AutoSend safety invariant: Return is possible only when every guard passes
 expect(
     AutoSendPolicy.shouldPressReturn(targetAllowsAutoSend: true, hasNewChatEvidence: true, pasteVerified: true),
@@ -191,6 +235,17 @@ expect(
     "preview environment can force the first-run guide"
 )
 onboardingDefaults.removePersistentDomain(forName: "pinpill-onboarding-tests-\(ProcessInfo.processInfo.processIdentifier)")
+let hintDefaults = UserDefaults(suiteName: "pinpill-first-hint-tests-\(ProcessInfo.processInfo.processIdentifier)")!
+hintDefaults.removePersistentDomain(forName: "pinpill-first-hint-tests-\(ProcessInfo.processInfo.processIdentifier)")
+expect(
+    FirstUseHints.consumeTextOnlyThumbnailHint(defaults: hintDefaults),
+    "text-only thumbnail explanation is shown on first use"
+)
+expect(
+    !FirstUseHints.consumeTextOnlyThumbnailHint(defaults: hintDefaults),
+    "text-only thumbnail explanation is not repeated on every capture"
+)
+hintDefaults.removePersistentDomain(forName: "pinpill-first-hint-tests-\(ProcessInfo.processInfo.processIdentifier)")
 let pasteExpectation = "PinPill synthetic paste verification payload with unique ending"
 expect(
     PasteVerification.isExpectedPaste(
