@@ -10,55 +10,7 @@ enum Pipeline {
     }
 
     static func readFrontmostContext() -> SourceInfo {
-        let myPID = ProcessInfo.processInfo.processIdentifier
-        var app = NSWorkspace.shared.frontmostApplication
-        if app?.processIdentifier == myPID {
-            app = NSWorkspace.shared.runningApplications.first {
-                $0.activationPolicy == .regular && $0.processIdentifier != myPID && $0.isActive
-            }
-        }
-        var appName = app?.localizedName ?? ""
-        var bundleId = app?.bundleIdentifier
-        var windowTitle: String? = nil
-
-        if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
-            // Try matching target PID first
-            if let pid = app?.processIdentifier {
-                for win in list {
-                    guard let ownerPID = win[kCGWindowOwnerPID as String] as? pid_t,
-                          ownerPID == pid,
-                          let layer = win[kCGWindowLayer as String] as? Int,
-                          layer == 0 else { continue }
-                    if let name = win[kCGWindowName as String] as? String,
-                       !name.trimmingCharacters(in: .whitespaces).isEmpty {
-                        windowTitle = name
-                        break
-                    }
-                }
-            }
-            // Fallback: topmost normal layer-0 window not owned by us
-            if appName.isEmpty || appName == "Unknown" {
-                let ignored = Set(["Window Server", "Dock", "Control Center", "Notification Center", "PinPill"])
-                for win in list {
-                    guard let ownerPID = win[kCGWindowOwnerPID as String] as? pid_t,
-                          ownerPID != myPID,
-                          let layer = win[kCGWindowLayer as String] as? Int,
-                          layer == 0,
-                          let owner = win[kCGWindowOwnerName as String] as? String,
-                          !ignored.contains(owner) else { continue }
-                    appName = owner
-                    if let name = win[kCGWindowName as String] as? String, !name.trimmingCharacters(in: .whitespaces).isEmpty {
-                        windowTitle = name
-                    }
-                    if let running = NSRunningApplication(processIdentifier: ownerPID) {
-                        bundleId = running.bundleIdentifier
-                    }
-                    break
-                }
-            }
-        }
-        if appName.isEmpty { appName = "Unknown" }
-        return SourceInfo(app: appName, bundleId: bundleId, windowTitle: windowTitle, url: nil)
+        FrontmostContextReader.read()
     }
 
     static func redactSecrets(_ text: String) -> (String, Int) {

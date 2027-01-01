@@ -88,6 +88,7 @@ for arch in "${ARCHS[@]}"; do
   output="${CLI_BUILD_DIR}/pinpill-core-${arch}"
   swiftc -O -target "${arch}-apple-macos14.0" \
     "${ROOT_DIR}/src/PinPillCore.swift" \
+    "${ROOT_DIR}/src/FrontmostContext.swift" \
     "${CLI_BUILD_DIR}/main.swift" \
     -o "${output}"
   CLI_BINARIES+=("${output}")
@@ -101,6 +102,7 @@ fi
 echo "Compiling PinPill.app (${ARCHS[*]})..."
 APP_SOURCES=(
   "${ROOT_DIR}/src/PinPillCore.swift"
+  "${ROOT_DIR}/src/FrontmostContext.swift"
   "${ROOT_DIR}/src/AppRegistry.swift"
   "${ROOT_DIR}/src/AppStores.swift"
   "${ROOT_DIR}/src/CapturePipeline.swift"

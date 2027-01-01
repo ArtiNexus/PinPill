@@ -17,6 +17,7 @@ cp "${ROOT_DIR}/tools/render_ui_preview.swift" "${PREVIEW_BUILD_DIR}/main.swift"
 
 APP_SOURCES=(
   "${ROOT_DIR}/src/PinPillCore.swift"
+  "${ROOT_DIR}/src/FrontmostContext.swift"
   "${ROOT_DIR}/src/AppRegistry.swift"
   "${ROOT_DIR}/src/AppStores.swift"
   "${ROOT_DIR}/src/CapturePipeline.swift"

@@ -5,31 +5,6 @@ import ImageIO
 import UniformTypeIdentifiers
 import Vision
 
-// MARK: - Frontmost Context Reader
-
-func readFrontmostContext() -> SourceInfo {
-    let frontApp = NSWorkspace.shared.frontmostApplication
-    let appName = frontApp?.localizedName ?? "Unknown"
-    let bundleId = frontApp?.bundleIdentifier
-    let pid = frontApp?.processIdentifier
-    var windowTitle: String? = nil
-
-    if let pid = pid,
-       let windowList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
-        for win in windowList {
-            guard let ownerPID = win[kCGWindowOwnerPID as String] as? pid_t,
-                  ownerPID == pid,
-                  let layer = win[kCGWindowLayer as String] as? Int,
-                  layer == 0 else { continue }
-            if let name = win[kCGWindowName as String] as? String, !name.trimmingCharacters(in: .whitespaces).isEmpty {
-                windowTitle = name
-                break
-            }
-        }
-    }
-    return SourceInfo(app: appName, bundleId: bundleId, windowTitle: windowTitle, url: nil)
-}
-
 // MARK: - Vision OCR (Apple Native, Zero API Cost)
 
 // MARK: - Image Utilities & Token Estimator
@@ -83,7 +58,7 @@ let command = args.first ?? "help"
 
 switch command {
 case "context":
-    printJSON(readFrontmostContext())
+    printJSON(FrontmostContextReader.read())
 
 case "latest":
     guard let latest = CacheStore.load().first else {
@@ -118,7 +93,7 @@ case "capture":
     let clipFormat = argValue(args, flag: "--clipboard-format") ?? "markdown"
     let shouldCopy = !args.contains("--no-clipboard")
 
-    let source = readFrontmostContext()
+    let source = FrontmostContextReader.read()
     let now = Date()
     let iso = ISO8601DateFormatter().string(from: now)
     let shortFmt = DateFormatter()
