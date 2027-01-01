@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+
+# Build products
+PinPill.app/
+bin/pinpill-core
+*.dmg
+*.zip
+*.pkg
+
+# Swift
+.build/
+.swiftpm/
+DerivedData/
+
+# Python
+__pycache__/
+*.py[cod]
+.ruff_cache/
+
+# Local configuration and secrets
+.env
+.env.*
+*.key
+*.pem
+*.p12
+
+# Logs and temporary files
+*.log
+*.tmp

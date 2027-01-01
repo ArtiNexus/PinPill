@@ -1,0 +1,661 @@
+import Cocoa
+import CoreGraphics
+import ScreenCaptureKit
+import UniformTypeIdentifiers
+
+// MARK: - 03 Liquid Bead 30px Glass Orb Button (Spring Damped + WeChat Red Badge)
+
+final class DockOrbButton: NSView {
+    let action: RouteAction
+    let iconImage: NSImage
+    let isAppIcon: Bool
+    let badgeCount: Int
+    let isLastUsed: Bool
+    let isAccent: Bool
+    private var currentScale: CGFloat = 1.0
+    private var targetScale: CGFloat = 1.0
+    private var velocity: CGFloat = 0.0
+    private var onTap: (RouteAction) -> Void
+
+    init(action: RouteAction, iconImage: NSImage, isAppIcon: Bool = true, badgeCount: Int = 0, isLastUsed: Bool = false, isAccent: Bool = false, onTap: @escaping (RouteAction) -> Void) {
+        self.action = action
+        self.iconImage = iconImage
+        self.isAppIcon = isAppIcon
+        self.badgeCount = badgeCount
+        self.isLastUsed = isLastUsed
+        self.isAccent = isAccent
+        self.onTap = onTap
+        super.init(frame: NSRect(x: 0, y: 0, width: 30, height: 30))
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    func setTargetScale(_ s: CGFloat) { targetScale = s }
+
+    /// Real spring-damped motion for buttery macOS Dock feel
+    func stepAnimation() -> Bool {
+        let force = (targetScale - currentScale) * 0.28
+        velocity = (velocity + force) * 0.62
+        currentScale += velocity
+        if abs(targetScale - currentScale) < 0.002 && abs(velocity) < 0.002 {
+            if currentScale != targetScale {
+                currentScale = targetScale
+                velocity = 0
+                applyTransform()
+            }
+            return false
+        }
+        applyTransform()
+        return true
+    }
+
+    private func applyTransform() {
+        let w = bounds.width, h = bounds.height
+        let lift = (currentScale - 1.0) * 14.0
+        var t = CATransform3DIdentity
+        t = CATransform3DTranslate(t, w / 2, h / 2 + lift, 0)
+        t = CATransform3DScale(t, currentScale, currentScale, 1)
+        t = CATransform3DTranslate(t, -w / 2, -h / 2, 0)
+        layer?.transform = t
+        layer?.zPosition = currentScale * 10
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let orbRect = bounds.insetBy(dx: 1.5, dy: 1.5)
+
+        // 1. Soft spherical drop shadow
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -3), blur: 7,
+                      color: NSColor(calibratedWhite: 0, alpha: 0.45).cgColor)
+        ctx.setFillColor(NSColor(calibratedRed: 0.14, green: 0.16, blue: 0.22, alpha: 0.95).cgColor)
+        ctx.fillEllipse(in: orbRect)
+        ctx.restoreGState()
+
+        // 2. Full-bleed circular clip
+        ctx.saveGState()
+        ctx.addPath(CGPath(ellipseIn: orbRect, transform: nil))
+        ctx.clip()
+
+        if isAppIcon {
+            ctx.setFillColor(NSColor(calibratedWhite: 0.16, alpha: 1.0).cgColor)
+            ctx.fill(orbRect)
+            iconImage.draw(in: orbRect.insetBy(dx: -4.2, dy: -4.2), from: .zero, operation: .sourceOver, fraction: 1.0)
+        } else {
+            let baseColors: [CGColor] = isAccent
+                ? [PinPillTheme.amberBright.cgColor,
+                   PinPillTheme.amberDeep.cgColor]
+                : [NSColor(calibratedRed: 0.32, green: 0.38, blue: 0.50, alpha: 1.0).cgColor,
+                   NSColor(calibratedRed: 0.13, green: 0.16, blue: 0.24, alpha: 1.0).cgColor]
+            let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: baseColors as CFArray, locations: [0, 1])!
+            ctx.drawRadialGradient(grad, startCenter: CGPoint(x: orbRect.midX - 4, y: orbRect.midY + 6),
+                                   startRadius: 1.5, endCenter: CGPoint(x: orbRect.midX, y: orbRect.midY),
+                                   endRadius: orbRect.width * 0.65, options: [.drawsAfterEndLocation])
+            iconImage.draw(in: orbRect.insetBy(dx: 6.5, dy: 6.5), from: .zero, operation: .sourceOver, fraction: 1.0)
+        }
+
+        // 3. Liquid Bead lower refraction vignette
+        if let vig = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                colors: [NSColor(calibratedWhite: 0, alpha: 0).cgColor,
+                                         NSColor(calibratedWhite: 0, alpha: 0.32).cgColor] as CFArray,
+                                locations: [0.40, 1.0]) {
+            ctx.drawRadialGradient(vig, startCenter: CGPoint(x: orbRect.midX, y: orbRect.midY + 4),
+                                   startRadius: orbRect.width * 0.10, endCenter: CGPoint(x: orbRect.midX, y: orbRect.midY),
+                                   endRadius: orbRect.width * 0.56, options: [.drawsAfterEndLocation])
+        }
+
+        // 4. Pronounced top curved Liquid Glass crescent specular highlight
+        let glossRect = CGRect(x: orbRect.minX + 3.5, y: orbRect.midY + 1.5, width: orbRect.width - 7, height: orbRect.height * 0.38)
+        ctx.addPath(CGPath(ellipseIn: glossRect, transform: nil))
+        ctx.clip()
+        if let gg = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                               colors: [NSColor(calibratedWhite: 1, alpha: 0.58).cgColor,
+                                        NSColor(calibratedWhite: 1, alpha: 0.04).cgColor] as CFArray,
+                               locations: [0, 1]) {
+            ctx.drawLinearGradient(gg, start: CGPoint(x: glossRect.midX, y: glossRect.maxY),
+                                   end: CGPoint(x: glossRect.midX, y: glossRect.minY), options: [])
+        }
+        ctx.restoreGState()
+
+        // 5. Crisp Liquid Bead glass rim (glowing target color when last-used or hovered)
+        ctx.saveGState()
+        ctx.addPath(CGPath(ellipseIn: orbRect, transform: nil))
+        if isLastUsed || currentScale > 1.12 {
+            ctx.setShadow(offset: .zero, blur: 6, color: action.ringColor.withAlphaComponent(0.8).cgColor)
+            ctx.setStrokeColor(action.ringColor.cgColor)
+            ctx.setLineWidth(isLastUsed ? 1.8 : 1.4)
+        } else {
+            ctx.setStrokeColor(NSColor(calibratedWhite: 1.0, alpha: 0.52).cgColor)
+            ctx.setLineWidth(1.0)
+        }
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        // 6. WeChat-style RED circular numeric badge
+        if badgeCount > 0 {
+            let bRect = CGRect(x: bounds.maxX - 13, y: bounds.maxY - 13, width: 13.5, height: 13.5)
+            ctx.saveGState()
+            ctx.setFillColor(PinPillTheme.dangerFill.cgColor)
+            ctx.fillEllipse(in: bRect)
+            ctx.setStrokeColor(PinPillTheme.panel.cgColor)
+            ctx.setLineWidth(1.2)
+            ctx.strokeEllipse(in: bRect)
+            let str = "\(min(99, badgeCount))" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .bold),
+                .foregroundColor: PinPillTheme.dangerOn
+            ]
+            let sz = str.size(withAttributes: attrs)
+            str.draw(at: CGPoint(x: bRect.midX - sz.width / 2, y: bRect.midY - sz.height / 2), withAttributes: attrs)
+            ctx.restoreGState()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) { onTap(action) }
+}
+
+// MARK: - Key-Capable Borderless Overlay Window
+
+final class FreezeWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func cancelOperation(_ sender: Any?) {
+        (contentView as? FreezeOverlayView)?.handleEscape()
+    }
+}
+
+// MARK: - Frozen Screen Overlay (Shutter + Amber Crosshair + In-Place Morphing Dock)
+
+final class FreezeOverlayView: NSView, NSTextFieldDelegate {
+    let frozenImage: CGImage
+    let onCommit: (CGRect, RouteAction, String?) -> Void
+    let onCancel: () -> Void
+
+    private var startPoint: CGPoint?
+    private var lastMouseUpPoint: CGPoint = .zero
+    private var selectionRect: CGRect = .zero
+    private var isDragging = false
+    private var isLocked = false
+
+    // Subtle 100ms shutter white flash
+    private let shutterView = NSView()
+
+    // Dock container that MORPHS IN PLACE into the AI input bar (zero second jump!)
+    private let dockShell = NSVisualEffectView()
+    private let orbRow = NSView()
+    private var orbButtons: [DockOrbButton] = []
+    private let semanticCard = NSView()
+    private let semanticTitle = NSTextField(labelWithString: "")
+    private let semanticSub = NSTextField(labelWithString: "")
+
+    // Inline composer widgets inside the SAME dockShell
+    private let composerRow = NSView()
+    private let composerIconView = NSImageView()
+    private let composerField = NSTextField()
+    private let composerSendBtn = NSButton()
+    private var pendingAIAction: RouteAction?
+
+    private var animTimer: Timer?
+    private var trackingArea: NSTrackingArea?
+
+    private let orbSize: CGFloat = 30
+    private let orbGap: CGFloat = 9
+    private var normalDockFrame: NSRect = .zero
+
+    init(frame: NSRect, frozenImage: CGImage,
+         onCommit: @escaping (CGRect, RouteAction, String?) -> Void,
+         onCancel: @escaping () -> Void) {
+        self.frozenImage = frozenImage
+        self.onCommit = onCommit
+        self.onCancel = onCancel
+        super.init(frame: frame)
+        setupDockAndMorphComposer()
+        setupShutterFlash()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    override var acceptsFirstResponder: Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let ta = trackingArea { removeTrackingArea(ta) }
+        let ta = NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(ta)
+        trackingArea = ta
+    }
+
+    private func setupShutterFlash() {
+        shutterView.frame = bounds
+        shutterView.wantsLayer = true
+        shutterView.layer?.backgroundColor = NSColor(calibratedWhite: 1.0, alpha: 0.22).cgColor
+        addSubview(shutterView)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.14
+            shutterView.animator().alphaValue = 0.0
+        }, completionHandler: { [weak self] in
+            self?.shutterView.removeFromSuperview()
+        })
+    }
+
+    private func loadDockIcon(for action: RouteAction, fallbackSymbol: String) -> NSImage {
+        AppRegistry.icon(for: action, fallbackSymbol: fallbackSymbol)
+    }
+
+    private func makeSymbolIcon(_ name: String, tint: NSColor) -> NSImage {
+        let img = NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
+        let cfg = NSImage.SymbolConfiguration(pointSize: 17, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(hierarchicalColor: tint))
+        return img.withSymbolConfiguration(cfg) ?? img
+    }
+
+    private func setupDockAndMorphComposer() {
+        // Shared shell for BOTH 30px Liquid Beads and in-place input composer
+        dockShell.appearance = NSAppearance(named: .darkAqua)
+        dockShell.material = .hudWindow
+        dockShell.blendingMode = .withinWindow
+        dockShell.state = .active
+        dockShell.wantsLayer = true
+        dockShell.layer?.cornerRadius = 21
+        dockShell.layer?.backgroundColor = NSColor(calibratedRed: 0.06, green: 0.07, blue: 0.10, alpha: 0.68).cgColor
+        dockShell.layer?.borderWidth = 1
+        dockShell.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.24).cgColor
+        dockShell.layer?.shadowColor = NSColor.black.cgColor
+        dockShell.layer?.shadowOpacity = 0.45
+        dockShell.layer?.shadowRadius = 16
+        dockShell.layer?.shadowOffset = CGSize(width: 0, height: -6)
+        dockShell.isHidden = true
+
+        // 1. Dynamically load ONLY user-enabled Dock tools from +/- Settings panel!
+        let lastUsed = UserMemory.lastUsed
+        let inboxCount = InboxStore.load().count
+        let enabledSet = Set(UserMemory.enabledDockItems)
+        let allDefs: [(RouteAction, NSImage, Bool, Int, Bool)] = [
+            (.antigravity, loadDockIcon(for: .antigravity, fallbackSymbol: "sparkles"), true, 0, false),
+            (.codex, loadDockIcon(for: .codex, fallbackSymbol: "bubble.left.and.text.bubble.right"), true, 0, false),
+            (.claude, loadDockIcon(for: .claude, fallbackSymbol: "brain"), true, 0, false),
+            (.chrome, loadDockIcon(for: .chrome, fallbackSymbol: "globe"), true, 0, false),
+            (.obsidian, makeSymbolIcon("bookmark.fill", tint: PinPillTheme.amber), false, 0, false),
+            (.inbox, makeSymbolIcon("tray.and.arrow.down.fill", tint: .black), false, inboxCount, true),
+            (.clipboard, makeSymbolIcon("clipboard.fill", tint: .white), false, 0, false),
+        ]
+        let installedEnabled = allDefs.filter {
+            enabledSet.contains($0.0) && AppRegistry.isAvailable($0.0)
+        }
+        let defs = installedEnabled.isEmpty
+            ? allDefs.filter { $0.0 == .clipboard }
+            : installedEnabled
+
+        var x: CGFloat = 8
+        for (act, img, isApp, badge, accent) in defs {
+            let orb = DockOrbButton(
+                action: act, iconImage: img, isAppIcon: isApp,
+                badgeCount: badge, isLastUsed: act == lastUsed, isAccent: accent,
+                onTap: { [weak self] chosen in
+                    guard let self = self else { return }
+                    UserMemory.lastUsed = chosen
+                    if chosen == .antigravity || chosen == .codex || chosen == .claude {
+                        self.morphIntoComposer(for: chosen, icon: img)
+                    } else {
+                        self.stopAnimTimer()
+                        self.onCommit(self.selectionRect, chosen, nil)
+                    }
+                }
+            )
+            orb.frame = NSRect(x: x, y: 6, width: orbSize, height: orbSize)
+            orbRow.addSubview(orb)
+            orbButtons.append(orb)
+            x += orbSize + orbGap
+        }
+        let dockW = max(90, x - orbGap + 8)
+        orbRow.frame = NSRect(x: 0, y: 0, width: dockW, height: 42)
+        dockShell.addSubview(orbRow)
+
+        // 2. Composer row inside the SAME dockShell (zero second jump!)
+        composerRow.isHidden = true
+        composerRow.frame = NSRect(x: 0, y: 0, width: 428, height: 52)
+
+        composerIconView.wantsLayer = true
+        composerIconView.layer?.cornerRadius = 15
+        composerIconView.layer?.masksToBounds = true
+        composerIconView.imageScaling = .scaleProportionallyUpOrDown
+        composerIconView.frame = NSRect(x: 11, y: 11, width: 30, height: 30)
+
+        composerField.isBordered = false
+        composerField.drawsBackground = false
+        composerField.focusRingType = .none
+        composerField.font = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+        composerField.textColor = .white
+        composerField.placeholderAttributedString = NSAttributedString(
+            string: "补充你的问题（留空回车 = 默认解读 · Esc 返回）",
+            attributes: [
+                .foregroundColor: NSColor(calibratedWhite: 1.0, alpha: 0.44),
+                .font: NSFont.systemFont(ofSize: 12.5)
+            ]
+        )
+        composerField.frame = NSRect(x: 50, y: 16, width: 326, height: 21)
+        composerField.delegate = self
+
+        composerSendBtn.title = "↵"
+        composerSendBtn.isBordered = false
+        composerSendBtn.wantsLayer = true
+        composerSendBtn.font = NSFont.systemFont(ofSize: 14, weight: .bold)
+        composerSendBtn.contentTintColor = .white
+        composerSendBtn.layer?.cornerRadius = 15
+        composerSendBtn.layer?.backgroundColor = NSColor(calibratedRed: 0.24, green: 0.56, blue: 0.98, alpha: 0.95).cgColor
+        composerSendBtn.frame = NSRect(x: 382, y: 10, width: 36, height: 32)
+        composerSendBtn.target = self
+        composerSendBtn.action = #selector(submitComposer)
+
+        composerRow.addSubview(composerIconView)
+        composerRow.addSubview(composerField)
+        composerRow.addSubview(composerSendBtn)
+        dockShell.addSubview(composerRow)
+        addSubview(dockShell)
+
+        // 3. Semantic Hover Card ("Target · Intent")
+        semanticCard.wantsLayer = true
+        semanticCard.layer?.cornerRadius = 11
+        semanticCard.layer?.backgroundColor = NSColor(calibratedWhite: 0.05, alpha: 0.88).cgColor
+        semanticCard.layer?.borderWidth = 1
+        semanticCard.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.16).cgColor
+        semanticCard.isHidden = true
+
+        semanticTitle.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        semanticTitle.textColor = .white
+        semanticSub.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+        semanticSub.textColor = PinPillTheme.amberBright
+        semanticCard.addSubview(semanticTitle)
+        semanticCard.addSubview(semanticSub)
+        addSubview(semanticCard)
+    }
+
+    private func positionDockAlignedToLastUsed(anchorPoint: CGPoint) {
+        let lastUsed = UserMemory.lastUsed
+        let dockW = orbRow.frame.width
+        let dockH: CGFloat = 42
+        let targetIndex = orbButtons.firstIndex(where: { $0.action == lastUsed }) ?? 0
+        let orbCenterInDock = 8 + CGFloat(targetIndex) * (orbSize + orbGap) + orbSize / 2
+
+        var dx = anchorPoint.x - orbCenterInDock
+        var dy = anchorPoint.y - dockH - 18
+        if dx < 18 { dx = 18 }
+        if dx + dockW > bounds.width - 18 { dx = bounds.width - dockW - 18 }
+        if dy < 22 { dy = min(bounds.height - dockH - 48, anchorPoint.y + 18) }
+
+        normalDockFrame = NSRect(x: dx, y: dy, width: dockW, height: dockH)
+        dockShell.frame = normalDockFrame
+        dockShell.layer?.cornerRadius = 21
+        orbRow.isHidden = false
+        composerRow.isHidden = true
+        dockShell.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.24).cgColor
+        dockShell.isHidden = false
+
+        for orb in orbButtons {
+            orb.setTargetScale(orb.action == lastUsed ? 1.24 : 1.0)
+        }
+        showSemanticCard(for: orbButtons[targetIndex])
+        ensureAnimTimer()
+    }
+
+    private func showSemanticCard(for orb: DockOrbButton) {
+        let tStr = orb.action.shortName
+        let sStr = orb.action.intentTag
+        semanticTitle.stringValue = tStr
+        semanticSub.stringValue = sStr
+        semanticSub.textColor = orb.action.ringColor
+
+        let tSz = (tStr as NSString).size(withAttributes: [.font: semanticTitle.font!])
+        let sSz = (sStr as NSString).size(withAttributes: [.font: semanticSub.font!])
+        let cw = tSz.width + sSz.width + 26
+        let ch: CGFloat = 24
+        semanticTitle.frame = NSRect(x: 9, y: 4, width: tSz.width + 2, height: 16)
+        semanticSub.frame = NSRect(x: 17 + tSz.width, y: 4, width: sSz.width + 2, height: 16)
+
+        let centerX = dockShell.frame.minX + orb.frame.midX
+        let cy = dockShell.frame.maxY + 20
+        semanticCard.frame = NSRect(x: max(12, min(bounds.width - cw - 12, centerX - cw / 2)), y: cy, width: cw, height: ch)
+        semanticCard.layer?.borderColor = orb.action.ringColor.withAlphaComponent(0.45).cgColor
+        semanticCard.isHidden = false
+    }
+
+    /// IN-PLACE MORPH: smoothly transforms the Dock shell itself into the prompt input bar!
+    private func morphIntoComposer(for action: RouteAction, icon: NSImage) {
+        pendingAIAction = action
+        semanticCard.isHidden = true
+        stopAnimTimer()
+        composerIconView.image = icon
+        composerField.stringValue = ""
+        composerSendBtn.layer?.backgroundColor = action.ringColor.cgColor
+        dockShell.layer?.borderColor = action.ringColor.withAlphaComponent(0.75).cgColor
+
+        let cw: CGFloat = 428
+        let cx = max(16, min(bounds.width - cw - 16, normalDockFrame.midX - cw / 2))
+        let targetFrame = NSRect(x: cx, y: normalDockFrame.minY, width: cw, height: 52)
+        dockShell.layer?.cornerRadius = 26
+
+        orbRow.isHidden = true
+        composerRow.isHidden = false
+        composerRow.frame.size.width = cw
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.20
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            dockShell.animator().frame = targetFrame
+        }, completionHandler: { [weak self] in
+            guard let self = self else { return }
+            self.window?.makeFirstResponder(self.composerField)
+        })
+    }
+
+    func handleEscape() {
+        if pendingAIAction != nil {
+            pendingAIAction = nil
+            composerRow.isHidden = true
+            orbRow.isHidden = false
+            dockShell.layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: 0.24).cgColor
+            dockShell.layer?.cornerRadius = 21
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.18
+                dockShell.animator().frame = normalDockFrame
+            }, completionHandler: { [weak self] in
+                self?.window?.makeFirstResponder(self)
+            })
+        } else {
+            stopAnimTimer()
+            onCancel()
+        }
+    }
+
+    @objc private func submitComposer() {
+        guard let act = pendingAIAction else { return }
+        let note = composerField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        pendingAIAction = nil
+        stopAnimTimer()
+        onCommit(selectionRect, act, note.isEmpty ? nil : note)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+            submitComposer()
+            return true
+        }
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            handleEscape()
+            return true
+        }
+        return false
+    }
+
+    private func ensureAnimTimer() {
+        if animTimer != nil { return }
+        animTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            var stillMoving = false
+            for orb in self.orbButtons { if orb.stepAnimation() { stillMoving = true } }
+            if !stillMoving { self.stopAnimTimer() }
+        }
+    }
+
+    private func stopAnimTimer() {
+        animTimer?.invalidate()
+        animTimer = nil
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard isLocked, !dockShell.isHidden, pendingAIAction == nil else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        var closest: DockOrbButton?
+        var closestDist: CGFloat = .greatestFiniteMagnitude
+
+        for orb in orbButtons {
+            let center = CGPoint(x: dockShell.frame.minX + orb.frame.midX, y: dockShell.frame.minY + orb.frame.midY)
+            let dist = hypot(p.x - center.x, p.y - center.y)
+            if dist < closestDist { closestDist = dist; closest = orb }
+            if dist < 110 {
+                let f = max(0, 1.0 - dist / 110.0)
+                orb.setTargetScale(1.0 + 0.40 * (f * f))
+            } else {
+                orb.setTargetScale(1.0)
+            }
+        }
+        if let c = closest, closestDist < 72 { showSemanticCard(for: c) }
+        ensureAnimTimer()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+
+        ctx.saveGState()
+        ctx.draw(frozenImage, in: bounds)
+
+        // Subtle dark vignette veil over unselected area
+        ctx.setFillColor(NSColor(calibratedWhite: 0.02, alpha: 0.36).cgColor)
+        if selectionRect.width > 2 && selectionRect.height > 2 {
+            let path = CGMutablePath()
+            path.addRect(bounds)
+            path.addRect(selectionRect)
+            ctx.addPath(path)
+            ctx.fillPath(using: .evenOdd)
+
+            // Speaking Selection: thin warm edge + AMBER corner crosshair brackets
+            let r = selectionRect
+            ctx.setStrokeColor(PinPillTheme.amber.withAlphaComponent(0.55).cgColor)
+            ctx.setLineWidth(1.0)
+            ctx.stroke(r.insetBy(dx: -0.5, dy: -0.5))
+
+            let cLen: CGFloat = min(16, min(r.width, r.height) / 3)
+            ctx.setStrokeColor(PinPillTheme.amber.cgColor)
+            ctx.setLineWidth(2.6)
+            let corners: [(CGPoint, CGPoint, CGPoint)] = [
+                (CGPoint(x: r.minX, y: r.minY + cLen), CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.minX + cLen, y: r.minY)),
+                (CGPoint(x: r.maxX - cLen, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.minY + cLen)),
+                (CGPoint(x: r.minX, y: r.maxY - cLen), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX + cLen, y: r.maxY)),
+                (CGPoint(x: r.maxX - cLen, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.maxX, y: r.maxY - cLen)),
+            ]
+            for (a, b, c) in corners {
+                ctx.move(to: a); ctx.addLine(to: b); ctx.addLine(to: c)
+            }
+            ctx.strokePath()
+
+            // Live pixel dimension pill
+            let dimStr = "\(Int(r.width)) × \(Int(r.height)) px" as NSString
+            let dAttrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold),
+                .foregroundColor: PinPillTheme.amberBright
+            ]
+            let dSz = dimStr.size(withAttributes: dAttrs)
+            let pillW = dSz.width + 14
+            let pillH: CGFloat = 20
+            var dy = r.maxY + 6
+            if dy + pillH > bounds.height - 8 { dy = r.maxY - pillH - 6 }
+            let dRect = CGRect(x: max(8, r.minX), y: dy, width: pillW, height: pillH)
+            let dPath = NSBezierPath(roundedRect: dRect, xRadius: 10, yRadius: 10)
+            NSColor(calibratedWhite: 0.05, alpha: 0.82).setFill()
+            dPath.fill()
+            PinPillTheme.amber.withAlphaComponent(0.45).setStroke()
+            dPath.lineWidth = 1
+            dPath.stroke()
+            dimStr.draw(at: CGPoint(x: dRect.minX + 7, y: dRect.minY + 3.5), withAttributes: dAttrs)
+        } else {
+            ctx.fill(bounds)
+            let hint = "已定格 · 左键划选 · Esc 取消"
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                .foregroundColor: PinPillTheme.ink
+            ]
+            let sz = (hint as NSString).size(withAttributes: attrs)
+            let badgeRect = CGRect(x: (bounds.width - sz.width) / 2 - 16, y: bounds.height - 62, width: sz.width + 32, height: 32)
+            let badgePath = NSBezierPath(roundedRect: badgeRect, xRadius: 16, yRadius: 16)
+            NSColor(calibratedWhite: 0.05, alpha: 0.76).setFill()
+            badgePath.fill()
+            PinPillTheme.amber.withAlphaComponent(0.45).setStroke()
+            badgePath.lineWidth = 1
+            badgePath.stroke()
+            (hint as NSString).draw(at: CGPoint(x: badgeRect.minX + 16, y: badgeRect.minY + 8), withAttributes: attrs)
+        }
+        ctx.restoreGState()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        if pendingAIAction != nil && dockShell.frame.contains(p) { return }
+        if pendingAIAction != nil { handleEscape(); return }
+        startPoint = p
+        selectionRect = CGRect(origin: p, size: .zero)
+        isDragging = true
+        isLocked = false
+        dockShell.isHidden = true
+        semanticCard.isHidden = true
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard isDragging, let s = startPoint else { return }
+        let cur = convert(event.locationInWindow, from: nil)
+        selectionRect = CGRect(x: min(s.x, cur.x), y: min(s.y, cur.y),
+                               width: abs(cur.x - s.x), height: abs(cur.y - s.y))
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard isDragging else { return }
+        isDragging = false
+        lastMouseUpPoint = convert(event.locationInWindow, from: nil)
+        if selectionRect.width >= 12 && selectionRect.height >= 12 {
+            isLocked = true
+            positionDockAlignedToLastUsed(anchorPoint: lastMouseUpPoint)
+        } else {
+            selectionRect = .zero
+            dockShell.isHidden = true
+            semanticCard.isHidden = true
+        }
+        needsDisplay = true
+    }
+
+    override func rightMouseDown(with event: NSEvent) { handleEscape() }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 53: handleEscape()
+        case 36, 76:
+            if isLocked {
+                let last = UserMemory.lastUsed
+                if last == .antigravity || last == .codex || last == .claude {
+                    if let orb = orbButtons.first(where: { $0.action == last }) {
+                        morphIntoComposer(for: last, icon: orb.iconImage)
+                    }
+                } else {
+                    stopAnimTimer(); onCommit(selectionRect, last, nil)
+                }
+            }
+        case 17: if isLocked { stopAnimTimer(); onCommit(selectionRect, .textOnly, nil) }
+        case 4:  if isLocked { stopAnimTimer(); onCommit(selectionRect, .hdImage, nil) }
+        case 1:  if isLocked { stopAnimTimer(); UserMemory.lastUsed = .inbox; onCommit(selectionRect, .inbox, nil) }
+        case 5:  if isLocked { stopAnimTimer(); UserMemory.lastUsed = .chrome; onCommit(selectionRect, .chrome, nil) }
+        case 8:  if isLocked { stopAnimTimer(); UserMemory.lastUsed = .clipboard; onCommit(selectionRect, .clipboard, nil) }
+        default: break
+        }
+    }
+}
