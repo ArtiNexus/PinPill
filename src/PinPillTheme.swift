@@ -31,6 +31,27 @@ enum PinPillTheme {
     static let toastWarning = rgb(0xBF8B13)
     static let toastError = rgb(0xA63848)
 
+    static func primaryActionForeground(increaseContrast: Bool) -> NSColor {
+        increaseContrast ? amberInk : .white
+    }
+
+    static func primaryActionSecondaryForeground(increaseContrast: Bool) -> NSColor {
+        let base = primaryActionForeground(increaseContrast: increaseContrast)
+        return base.withAlphaComponent(0.78)
+    }
+
+    static var primaryActionForeground: NSColor {
+        primaryActionForeground(
+            increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        )
+    }
+
+    static var primaryActionSecondaryForeground: NSColor {
+        primaryActionSecondaryForeground(
+            increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        )
+    }
+
     // Cool graphite surfaces and text hierarchy.
     static let panel = rgb(0x17191D)
     static let group = rgb(0x202329)

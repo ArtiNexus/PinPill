@@ -141,12 +141,13 @@ LOCAL_KEYCHAIN="${HOME}/Library/Keychains/pinpill-dev.keychain-db"
 LOCAL_KEYCHAIN_PASSWORD_FILE="${HOME}/.config/pinpill/dev-keychain-password"
 if [ -z "${SIGN_IDENTITY}" ] \
   && [ -f "${LOCAL_KEYCHAIN}" ] \
-  && [ -f "${LOCAL_KEYCHAIN_PASSWORD_FILE}" ] \
-  && security find-identity -p codesigning "${LOCAL_KEYCHAIN}" 2>/dev/null | grep -q '"PinPill Local Dev"'; then
+  && [ -f "${LOCAL_KEYCHAIN_PASSWORD_FILE}" ]; then
   LOCAL_KEYCHAIN_PASSWORD="$(cat "${LOCAL_KEYCHAIN_PASSWORD_FILE}")"
-  security unlock-keychain -p "${LOCAL_KEYCHAIN_PASSWORD}" "${LOCAL_KEYCHAIN}"
-  SIGN_IDENTITY="PinPill Local Dev"
-  SIGN_KEYCHAIN="${LOCAL_KEYCHAIN}"
+  if security unlock-keychain -p "${LOCAL_KEYCHAIN_PASSWORD}" "${LOCAL_KEYCHAIN}" >/dev/null 2>&1 \
+    && security find-identity -p codesigning "${LOCAL_KEYCHAIN}" 2>/dev/null | grep -q '"PinPill Local Dev"'; then
+    SIGN_IDENTITY="PinPill Local Dev"
+    SIGN_KEYCHAIN="${LOCAL_KEYCHAIN}"
+  fi
 fi
 if [ -z "${SIGN_IDENTITY}" ] && command -v security >/dev/null 2>&1; then
   if security find-identity -v -p codesigning 2>/dev/null | grep -q '"PinPill Dev"'; then

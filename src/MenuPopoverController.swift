@@ -3,6 +3,16 @@ import CoreText
 
 // MARK: - Panel 2 Popover (PinPill Redesign)
 
+private func isPointerFocusEvent(_ event: NSEvent?) -> Bool {
+    guard let type = event?.type else { return false }
+    switch type {
+    case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+        return true
+    default:
+        return false
+    }
+}
+
 final class PillToggleButton: NSButton {
     private let knob = NSView()
     private let onColor = PinPillTheme.amberSwitch
@@ -73,13 +83,14 @@ final class PermissionStatusButton: NSButton {
     private var isHovering = false
     private var isPressed = false
     private var trackingAreaRef: NSTrackingArea?
+    private var keyboardFocusVisible = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         isBordered = false
         title = ""
         setButtonType(.momentaryPushIn)
-        focusRingType = .exterior
+        focusRingType = .none
         setAccessibilityRole(.button)
         updateStyle()
     }
@@ -89,6 +100,18 @@ final class PermissionStatusButton: NSButton {
     }
 
     override var intrinsicContentSize: NSSize { NSSize(width: 72, height: 26) }
+
+    override func becomeFirstResponder() -> Bool {
+        keyboardFocusVisible = !isPointerFocusEvent(NSApp.currentEvent)
+        needsDisplay = true
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        keyboardFocusVisible = false
+        needsDisplay = true
+        return true
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -163,6 +186,17 @@ final class PermissionStatusButton: NSButton {
                 in: bounds,
                 color: PinPillTheme.amberInk
             )
+        }
+
+        if keyboardFocusVisible {
+            let ring = NSBezierPath(
+                roundedRect: bounds.insetBy(dx: 2.5, dy: 2.5),
+                xRadius: (bounds.height - 5) / 2,
+                yRadius: (bounds.height - 5) / 2
+            )
+            NSColor.white.withAlphaComponent(0.92).setStroke()
+            ring.lineWidth = 1.4
+            ring.stroke()
         }
     }
 
@@ -393,7 +427,7 @@ final class PanelHoverRow: NSView {
         self.onPress = onPress
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        focusRingType = .exterior
+        focusRingType = .none
         setAccessibilityLabel(label)
         if let help { setAccessibilityHelp(help) }
     }
@@ -614,6 +648,7 @@ final class PressableCardView: NSView {
     private let overlayLayer = CALayer()
     private var trackingAreaRef: NSTrackingArea?
     private var isPressed = false
+    private var keyboardFocusVisible = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -625,7 +660,7 @@ final class PressableCardView: NSView {
         layer?.addSublayer(overlayLayer)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        focusRingType = .exterior
+        focusRingType = .none
     }
 
     required init?(coder: NSCoder) {
@@ -680,14 +715,16 @@ final class PressableCardView: NSView {
 
     override var acceptsFirstResponder: Bool { onClick != nil }
 
-    override var focusRingMaskBounds: NSRect { bounds }
+    override func becomeFirstResponder() -> Bool {
+        keyboardFocusVisible = !isPointerFocusEvent(NSApp.currentEvent)
+        setFocusAppearance(keyboardFocusVisible)
+        return true
+    }
 
-    override func drawFocusRingMask() {
-        NSBezierPath(
-            roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5),
-            xRadius: max(0, overlayCornerRadius),
-            yRadius: max(0, overlayCornerRadius)
-        ).fill()
+    override func resignFirstResponder() -> Bool {
+        keyboardFocusVisible = false
+        setFocusAppearance(false)
+        return true
     }
 
     override func keyDown(with event: NSEvent) {
@@ -717,6 +754,12 @@ final class PressableCardView: NSView {
         CATransaction.setAnimationDuration(duration)
         layer.shadowOpacity = opacity
         CATransaction.commit()
+    }
+
+    private func setFocusAppearance(_ focused: Bool) {
+        guard let layer else { return }
+        layer.borderWidth = focused ? 1.5 : 0
+        layer.borderColor = PinPillTheme.warmWhite.withAlphaComponent(0.92).cgColor
     }
 }
 
@@ -1121,6 +1164,7 @@ final class MenuPopoverController: NSViewController {
             logo.contentTintColor = amber
             logo.imageScaling = .scaleProportionallyUpOrDown
         }
+        logo.setAccessibilityElement(false)
         return logo
     }
 
@@ -1130,6 +1174,7 @@ final class MenuPopoverController: NSViewController {
         icon.image = sfIcon(symbol, size: IconMetrics.panel, tint: tint, relief: true)
         icon.imageScaling = .scaleProportionallyDown
         icon.imageAlignment = .alignCenter
+        icon.setAccessibilityElement(false)
         tile.addSubview(icon)
         return tile
     }
@@ -1331,7 +1376,17 @@ final class MenuPopoverController: NSViewController {
             window.recalculateKeyViewLoop()
             if let focus = initialFocusTarget(for: target) {
                 window.initialFirstResponder = focus
-                window.makeFirstResponder(focus)
+                #if PINPILL_PREVIEW_RENDERER
+                window.makeFirstResponder(nil)
+                #else
+                if isPointerFocusEvent(NSApp.currentEvent)
+                    && !(focus is PressableCardView)
+                    && !(focus is PermissionStatusButton) {
+                    window.makeFirstResponder(nil)
+                } else {
+                    window.makeFirstResponder(focus)
+                }
+                #endif
             }
         }
     }
@@ -1404,14 +1459,27 @@ final class MenuPopoverController: NSViewController {
         )
 
         let guideStart = NSButton(title: "  开始划选", target: self, action: #selector(tapOnboardingStart))
-        guideStart.image = sfIcon("viewfinder", size: 15, tint: .white, relief: true)
+        guideStart.image = sfIcon(
+            "viewfinder",
+            size: 15,
+            tint: PinPillTheme.primaryActionForeground,
+            relief: true
+        )
         guideStart.imagePosition = .imageLeft
         guideStart.imageHugsTitle = true
         guideStart.alignment = .center
         guideStart.isBordered = false
         guideStart.wantsLayer = true
-        guideStart.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        guideStart.contentTintColor = .white
+        let guideFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        guideStart.font = guideFont
+        guideStart.attributedTitle = NSAttributedString(
+            string: "  开始划选",
+            attributes: [
+                .font: guideFont,
+                .foregroundColor: PinPillTheme.primaryActionForeground
+            ]
+        )
+        guideStart.contentTintColor = PinPillTheme.primaryActionForeground
         guideStart.layer?.cornerRadius = 8
         guideStart.layer?.backgroundColor = amber.cgColor
         guideStart.focusRingType = .exterior
@@ -1481,16 +1549,21 @@ final class MenuPopoverController: NSViewController {
         capture.hoverTint = amberDeep
         capture.pressedTint = PinPillTheme.amberSwitch
         let capIcon = NSImageView(frame: NSRect(x: 14, y: 12, width: 18, height: 18))
-        capIcon.image = sfIcon("viewfinder", size: 17, tint: .white, relief: true)
+        capIcon.image = sfIcon(
+            "viewfinder",
+            size: 17,
+            tint: PinPillTheme.primaryActionForeground,
+            relief: true
+        )
         capture.addSubview(capIcon)
         let capLabel = NSTextField(labelWithString: "划选区域")
         capLabel.font = NSFont.systemFont(ofSize: 14, weight: .bold)
-        capLabel.textColor = .white
+        capLabel.textColor = PinPillTheme.primaryActionForeground
         capLabel.frame = NSRect(x: 42, y: 12, width: 62, height: 18)
         capture.addSubview(capLabel)
         let capHint = NSTextField(labelWithString: "框选后发送给 AI")
         capHint.font = NSFont.systemFont(ofSize: 10.0, weight: .medium)
-        capHint.textColor = NSColor.white.withAlphaComponent(0.78)
+        capHint.textColor = PinPillTheme.primaryActionSecondaryForeground
         capHint.frame = NSRect(x: 110, y: 13.5, width: 84, height: 15)
         capture.addSubview(capHint)
         let capKey = ShortcutClusterView(
@@ -1585,14 +1658,22 @@ final class MenuPopoverController: NSViewController {
         inboxGrid.addSubview(inboxRecovery)
 
         inboxPackBtn.title = "  打包发给 AI"
-        inboxPackBtn.image = paperPlaneTrailIcon(size: 18, tint: .white)
+        inboxPackBtn.image = paperPlaneTrailIcon(size: 18, tint: PinPillTheme.primaryActionForeground)
         inboxPackBtn.imagePosition = .imageLeft
         inboxPackBtn.imageHugsTitle = true
         inboxPackBtn.isBordered = false
         inboxPackBtn.focusRingType = .exterior
         inboxPackBtn.wantsLayer = true
-        inboxPackBtn.font = NSFont.systemFont(ofSize: 12.5, weight: .bold)
-        inboxPackBtn.contentTintColor = .white
+        let packFont = NSFont.systemFont(ofSize: 12.5, weight: .bold)
+        inboxPackBtn.font = packFont
+        inboxPackBtn.attributedTitle = NSAttributedString(
+            string: "  打包发给 AI",
+            attributes: [
+                .font: packFont,
+                .foregroundColor: PinPillTheme.primaryActionForeground
+            ]
+        )
+        inboxPackBtn.contentTintColor = PinPillTheme.primaryActionForeground
         inboxPackBtn.layer?.cornerRadius = 7
         inboxPackBtn.normalBackground = amber
         inboxPackBtn.hoverBackground = amberDeep
@@ -2188,10 +2269,12 @@ final class MenuPopoverController: NSViewController {
             thumb.image = croppedImage(image, aspectRatio: thumbW / thumbH)
             thumb.layer?.backgroundColor = NSColor(srgbRed: 0.063, green: 0.071, blue: 0.086, alpha: 1.0).cgColor
             thumb.layer?.borderColor = NSColor.white.withAlphaComponent(0.09).cgColor
+            thumb.setAccessibilityLabel("缩略图")
         } else {
             thumb.image = sfIcon("doc.text", size: 13, tint: NSColor(srgbRed: 0.76, green: 0.78, blue: 0.82, alpha: 1.0))
             thumb.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.045).cgColor
             thumb.layer?.borderColor = NSColor.white.withAlphaComponent(0.07).cgColor
+            thumb.setAccessibilityLabel("文字缩略图")
         }
         row.addSubview(thumb)
 
@@ -2210,7 +2293,8 @@ final class MenuPopoverController: NSViewController {
         let routeW: CGFloat = destination == nil ? 0 : 57
         let routeX = timeX - 8 - routeW
         let textWidth = max(1, routeX - 6 - titleX)
-        let title = NSTextField(labelWithString: recentDisplayTitle(for: bundle))
+        let displayTitle = recentDisplayTitle(for: bundle)
+        let title = NSTextField(labelWithString: displayTitle)
         title.font = NSFont.systemFont(ofSize: 11.8, weight: .medium)
         title.textColor = ink.withAlphaComponent(0.94)
         title.lineBreakMode = .byTruncatingTail
@@ -2233,12 +2317,18 @@ final class MenuPopoverController: NSViewController {
         sourceIcon.imageScaling = .scaleProportionallyUpOrDown
         sourceIcon.imageAlignment = .alignCenter
         sourceIcon.toolTip = bundle.source.app
+        sourceIcon.setAccessibilityElement(true)
+        sourceIcon.setAccessibilityRole(.image)
+        sourceIcon.setAccessibilityLabel("来源 \(bundle.source.app)")
         row.addSubview(sourceIcon)
 
         if let destination {
             let arrow = NSImageView(frame: NSRect(x: routeX + 24, y: (rowHeight - 9) / 2, width: 9, height: 9))
             arrow.image = sfIcon("chevron.right", size: IconMetrics.micro, tint: subtleInk, relief: true)
             arrow.imageAlignment = .alignCenter
+            arrow.setAccessibilityElement(true)
+            arrow.setAccessibilityRole(.image)
+            arrow.setAccessibilityLabel("发往")
             row.addSubview(arrow)
 
             let destinationIcon = NSImageView(frame: NSRect(x: routeX + 37, y: (rowHeight - 20) / 2, width: 20, height: 20))
@@ -2246,12 +2336,15 @@ final class MenuPopoverController: NSViewController {
             destinationIcon.imageScaling = .scaleProportionallyUpOrDown
             destinationIcon.imageAlignment = .alignCenter
             destinationIcon.toolTip = destination.shortName
+            destinationIcon.setAccessibilityElement(true)
+            destinationIcon.setAccessibilityRole(.image)
+            destinationIcon.setAccessibilityLabel("去向 \(destination.shortName)")
             row.addSubview(destinationIcon)
         }
 
         let copyButton = ClosureButton(
             image: sfIcon("square.on.square", size: IconMetrics.compact, tint: PinPillTheme.iconPearl, relief: true),
-            tooltip: "复制"
+            tooltip: "复制 \(displayTitle)"
         ) { [weak self] in
             self?.onCopyRecent?(bundle)
         }
@@ -2312,6 +2405,9 @@ final class MenuPopoverController: NSViewController {
         tile.layer?.masksToBounds = true
         tile.layer?.borderWidth = 1
         tile.toolTip = tooltip
+        tile.setAccessibilityElement(true)
+        tile.setAccessibilityRole(.image)
+        tile.setAccessibilityLabel(tooltip ?? "缩略图")
 
         let img = NSImageView(frame: tile.bounds.insetBy(dx: 4, dy: 4))
         img.imageScaling = .scaleProportionallyUpOrDown
@@ -2661,10 +2757,12 @@ final class MenuPopoverController: NSViewController {
         gearDot.isHidden = (scOK && axOK)
 
         scIcon.image = sfIcon("video.fill", size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
+        scIcon.setAccessibilityElement(false)
         scSwitch.isGranted = scOK
 
         let axSym = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil) != nil ? "accessibility" : "figure.stand"
         axIcon.image = sfIcon(axSym, size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
+        axIcon.setAccessibilityElement(false)
         axSwitch.isGranted = axOK
 
         autoSendIcon.image = sfIcon(
@@ -2673,6 +2771,7 @@ final class MenuPopoverController: NSViewController {
             tint: PinPillTheme.iconPearl,
             relief: true
         )
+        autoSendIcon.setAccessibilityElement(false)
         let autoSendActions: [RouteAction] = [.antigravity, .codex, .claude]
         let autoSendApproved = autoSendActions.allSatisfy {
             AutoSendPolicy.isUserApproved(for: $0.rawValue)

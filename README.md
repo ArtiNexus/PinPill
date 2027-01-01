@@ -21,6 +21,8 @@ PinPill 是一个 macOS 菜单栏小工具：按 `⌘⇧2` 定格当前屏幕，
 
 ## 界面
 
+![首次使用引导](previews/00-onboarding.png)
+
 ![设置](previews/02-settings.png)
 
 ![最近截图](previews/03-all-recent.png)
@@ -30,6 +32,11 @@ PinPill 是一个 macOS 菜单栏小工具：按 `⌘⇧2` 定格当前屏幕，
 ![收藏夹](previews/06-favorites.png)
 
 ![原生通知](previews/toast-success.png)
+
+![处理中提示](previews/toast-processing.png)
+
+界面复核记录见 [docs/UI_UX_REVIEW.md](docs/UI_UX_REVIEW.md)，发布前检查项见
+[docs/UX_ACCEPTANCE.md](docs/UX_ACCEPTANCE.md)。
 
 ## 权限
 
@@ -161,6 +168,7 @@ resources/          PinPill Logo 与应用图标
 previews/           合成数据生成的原生界面截图
 scripts/            检查与发布脚本
 tools/              预览图生成工具
+docs/               UI/UX 复核与验收清单
 ```
 
 ## 已知限制

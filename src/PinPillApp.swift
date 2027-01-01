@@ -62,6 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sym.isTemplate = true
                 btn.image = sym
             }
+            btn.toolTip = "PinPill"
+            btn.setAccessibilityLabel("PinPill")
+            btn.setAccessibilityHelp("打开 PinPill 面板")
             btn.target = self
             btn.action = #selector(togglePopover)
         }

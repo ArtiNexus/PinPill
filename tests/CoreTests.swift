@@ -310,6 +310,17 @@ expect(
     "regular black task result text meets 7:1 contrast on bright orange"
 )
 expect(
+    PinPillTheme.primaryActionForeground(increaseContrast: false).isEqual(NSColor.white),
+    "default primary action keeps the requested white label"
+)
+expect(
+    contrastRatio(
+        PinPillTheme.primaryActionForeground(increaseContrast: true),
+        PinPillTheme.amber
+    ) >= 7.0,
+    "increased-contrast primary action switches to a 7:1 dark label"
+)
+expect(
     contrastRatio(.white, PinPillTheme.toastSuccess) >= 3.0,
     "success circle keeps the white check legible"
 )
