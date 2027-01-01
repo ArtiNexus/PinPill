@@ -13,7 +13,10 @@ rm -f "${DIST_DIR}/PinPill-${VERSION}-universal.dmg" \
       "${DIST_DIR}/SHA256SUMS.txt"
 
 cd "${ROOT_DIR}"
-PINPILL_UNIVERSAL=1 ./build_app.sh
+RELEASE_SIGN_IDENTITY="${PINPILL_RELEASE_SIGN_IDENTITY:--}"
+PINPILL_UNIVERSAL=1 \
+PINPILL_CODESIGN_IDENTITY="${RELEASE_SIGN_IDENTITY}" \
+  ./build_app.sh
 
 codesign --verify --deep --strict --verbose=2 "${ROOT_DIR}/PinPill.app"
 lipo -info "${ROOT_DIR}/PinPill.app/Contents/MacOS/PinPill" | grep -q 'x86_64 arm64'
