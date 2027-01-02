@@ -74,7 +74,7 @@ PinPill 使用两类 macOS 权限：
 - `PinPill-<version>-x86_64.dmg`
 - 或 `PinPill-<version>-x86_64.zip`
 
-当前 `0.6.0` 仅发布 Intel x86_64 版本。Universal（Apple Silicon + Intel）
+当前 `0.6.1` 仅发布 Intel x86_64 版本。Universal（Apple Silicon + Intel）
 包暂停构建，待 arm64 真机和发布流程验证后再开放。
 
 当前免费发布使用 ad-hoc 签名，没有 Apple Developer ID 公证。首次打开时 macOS 可能要求你在系统设置中确认。请只从本仓库 Releases 下载并核对 `SHA256SUMS.txt`。

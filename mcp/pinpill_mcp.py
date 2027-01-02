@@ -207,10 +207,15 @@ def int_argument(arguments: Dict[str, Any], name: str, default: int, minimum: in
 
 def handle_tool_call(name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     try:
+        if not isinstance(arguments, dict):
+            return tool_error("arguments must be an object")
+
         if name == "get_latest_capture":
             data = run_core(["latest"])
             if "error" in data:
                 return tool_error(data["error"])
+            if not isinstance(data, dict):
+                return tool_error("invalid response from pinpill-core")
             mode = data.get("extraction", {}).get("mode", "text_only")
             include_default = mode != "text_only"
             inc = bool_argument(arguments, "include_image", include_default)
@@ -284,6 +289,8 @@ def main() -> None:
             req = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if not isinstance(req, dict):
+            continue
 
         req_id = req.get("id")
         method = req.get("method", "")
@@ -291,6 +298,15 @@ def main() -> None:
 
         # Notifications have no id
         if req_id is None:
+            continue
+        if not isinstance(method, str) or not isinstance(params, dict):
+            send_msg(
+                {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32602, "message": "Invalid params"},
+                }
+            )
             continue
 
         if method == "initialize":

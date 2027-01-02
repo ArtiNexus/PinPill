@@ -7,6 +7,12 @@ DIST_DIR="${ROOT_DIR}/dist"
 STAGING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pinpill-release.XXXXXX")"
 trap 'rm -rf "${STAGING_DIR}"' EXIT
 
+if [ -n "$(git -C "${ROOT_DIR}" status --porcelain --untracked-files=no)" ]; then
+  echo "Refusing to package from tracked changes. Commit and tag a clean tree first." >&2
+  git -C "${ROOT_DIR}" status --short --untracked-files=no >&2
+  exit 1
+fi
+
 HOST_ARCH="$(uname -m)"
 if [ "${PINPILL_UNIVERSAL:-0}" = "1" ]; then
   RELEASE_LABEL="universal"
@@ -26,6 +32,17 @@ PINPILL_CODESIGN_IDENTITY="${RELEASE_SIGN_IDENTITY}" \
   ./build_app.sh
 
 codesign --verify --deep --strict --verbose=2 "${ROOT_DIR}/PinPill.app"
+BUILT_VERSION="$(plutil -extract CFBundleShortVersionString raw "${ROOT_DIR}/PinPill.app/Contents/Info.plist")"
+BUILT_BUILD="$(plutil -extract CFBundleVersion raw "${ROOT_DIR}/PinPill.app/Contents/Info.plist")"
+EXPECTED_BUILD="$(git -C "${ROOT_DIR}" rev-list --count HEAD)"
+if [ "${BUILT_VERSION}" != "${VERSION}" ]; then
+  echo "Bundle version mismatch: ${BUILT_VERSION} != ${VERSION}" >&2
+  exit 1
+fi
+if [ "${BUILT_BUILD}" != "${EXPECTED_BUILD}" ]; then
+  echo "Bundle build mismatch: ${BUILT_BUILD} != ${EXPECTED_BUILD}" >&2
+  exit 1
+fi
 if [ "${RELEASE_LABEL}" = "universal" ]; then
   lipo -info "${ROOT_DIR}/PinPill.app/Contents/MacOS/PinPill" | grep -q 'x86_64 arm64'
 else

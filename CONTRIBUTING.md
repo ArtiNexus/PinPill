@@ -15,17 +15,15 @@ Run the full local gate before opening a pull request:
 python3 -m unittest discover -s tests -p "test_*.py"
 ```
 
-Universal build:
-
-```bash
-PINPILL_UNIVERSAL=1 ./build_app.sh
-```
-
 Release packaging:
 
 ```bash
 ./scripts/package_release.sh
 ```
+
+Current public releases are Intel x86_64 only. Universal packaging is paused
+until the arm64 build and release path are validated. See
+[docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) before tagging a release.
 
 ## Privacy Rules for Contributions
 

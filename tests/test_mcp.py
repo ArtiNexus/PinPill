@@ -60,6 +60,17 @@ class McpToolValidationTests(unittest.TestCase):
         self.assertTrue(result["isError"])
         self.assertIn("Unknown tool", result["content"][0]["text"])
 
+    def test_non_object_arguments_return_structured_error(self):
+        result = pinpill_mcp.handle_tool_call("list_recent_captures", ["not", "an", "object"])
+        self.assertTrue(result["isError"])
+        self.assertIn("arguments must be an object", result["content"][0]["text"])
+
+    def test_invalid_latest_core_response_returns_structured_error(self):
+        with mock.patch.object(pinpill_mcp, "run_core", return_value=["unexpected"]):
+            result = pinpill_mcp.handle_tool_call("get_latest_capture", {})
+        self.assertTrue(result["isError"])
+        self.assertIn("invalid response", result["content"][0]["text"])
+
     def test_image_path_outside_cache_is_never_read(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -140,6 +151,30 @@ class McpProtocolTests(unittest.TestCase):
         self.assertEqual(responses[0]["result"]["serverInfo"]["name"], "pinpill")
         self.assertGreaterEqual(len(responses[1]["result"]["tools"]), 4)
         self.assertEqual(responses[2]["result"], {})
+
+    def test_invalid_params_do_not_crash_server(self):
+        proc = subprocess.Popen(
+            [sys.executable, str(MCP_FILE)],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            requests = [
+                {"jsonrpc": "2.0", "id": 1, "method": "ping", "params": ["bad"]},
+                {"jsonrpc": "2.0", "id": 2, "method": "ping", "params": {}},
+            ]
+            payload = "".join(json.dumps(item) + "\n" for item in requests)
+            stdout, stderr = proc.communicate(payload, timeout=5)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        self.assertEqual(proc.returncode, 0, stderr)
+        responses = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+        self.assertEqual(len(responses), 2)
+        self.assertEqual(responses[0]["error"]["code"], -32602)
+        self.assertEqual(responses[1]["result"], {})
 
 
 if __name__ == "__main__":

@@ -16,4 +16,8 @@ fi
 
 SAVED="$(python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); e=d["extraction"]; print(f"{e[\"mode\"]} | 省 {e[\"savedVisionTokens\"]} tok")' <<< "${JSON_OUT}" 2>/dev/null || echo "已复制")"
 
-osascript -e "display notification \"${SAVED}（已写入剪贴板）\" with title \"PinPill\"" >/dev/null 2>&1 || true
+/usr/bin/osascript - "${SAVED}（已写入剪贴板）" >/dev/null 2>&1 <<'APPLESCRIPT' || true
+on run argv
+  display notification (item 1 of argv) with title "PinPill"
+end run
+APPLESCRIPT
