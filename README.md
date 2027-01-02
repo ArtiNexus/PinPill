@@ -71,8 +71,11 @@ PinPill 使用两类 macOS 权限：
 
 从 GitHub Releases 下载：
 
-- `PinPill-<version>-universal.dmg`
-- 或 `PinPill-<version>-universal.zip`
+- `PinPill-<version>-x86_64.dmg`
+- 或 `PinPill-<version>-x86_64.zip`
+
+当前 `0.6.0` 仅发布 Intel x86_64 版本。Universal（Apple Silicon + Intel）
+包暂停构建，待 arm64 真机和发布流程验证后再开放。
 
 当前免费发布使用 ad-hoc 签名，没有 Apple Developer ID 公证。首次打开时 macOS 可能要求你在系统设置中确认。请只从本仓库 Releases 下载并核对 `SHA256SUMS.txt`。
 
@@ -87,12 +90,6 @@ PinPill 使用两类 macOS 权限：
 ```bash
 ./scripts/check.sh
 ./build_app.sh
-```
-
-通用架构：
-
-```bash
-PINPILL_UNIVERSAL=1 ./build_app.sh
 ```
 
 生成发布包：
@@ -155,7 +152,7 @@ python3 -m unittest discover -s tests -p "test_*.py"
 ./scripts/check.sh
 ```
 
-`scripts/check.sh` 会运行共享核心测试、MCP 测试、构建、签名校验和隔离 CLI 冒烟测试。GitHub Actions 还会运行 universal 构建。
+`scripts/check.sh` 会运行共享核心测试、MCP 测试、构建、签名校验和隔离 CLI 冒烟测试。当前 GitHub Actions 使用 Intel x86_64 构建。
 
 ## 项目结构
 

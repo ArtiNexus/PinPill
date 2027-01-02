@@ -12,9 +12,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Verify Python syntax
         run: python3 -m py_compile mcp/pinpill_mcp.py tests/test_mcp.py
-      - name: Run tests and universal build
-        env:
-          PINPILL_UNIVERSAL: "1"
+      - name: Run tests and Intel build
         run: ./scripts/check.sh
 
   package:
