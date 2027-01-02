@@ -1,7 +1,8 @@
 import Cocoa
 
 /// Brand pointer selected for frozen-screen selection.
-/// Canvas: 32 × 32 pt. Hot spot: (4, 4) at the top-left tip.
+/// Canvas: 32 × 32 pt. Visible mark: about 25.5 pt, just above the system arrow.
+/// Hot spot: (4, 4) at the top-left tip.
 enum PinPillCursor {
     static let hotSpot = NSPoint(x: 4, y: 4)
 
@@ -18,9 +19,11 @@ enum PinPillCursor {
 
     static func drawBrandPointer(in rect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let scale = rect.width / 32.0
+        let base = rect.width / 32.0
+        // Shrink the approved artwork to ~86.5% so its outer contour is ~25.5 pt.
+        let scale = base * 0.865
         ctx.saveGState()
-        ctx.translateBy(x: rect.minX, y: rect.minY)
+        ctx.translateBy(x: rect.minX + 1.96 * base, y: rect.minY + 2.19 * base)
         ctx.scaleBy(x: scale, y: scale)
         ctx.setLineJoin(.round)
         ctx.setLineCap(.round)
