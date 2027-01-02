@@ -1505,7 +1505,7 @@ final class MenuPopoverController: NSViewController {
         static let compact: CGFloat = 14
         static let micro: CGFloat = 8
         static let route: CGFloat = 20
-        static let dockSystem: CGFloat = 20
+        static let dockSystem: CGFloat = 18
     }
 
     private enum GridMetrics {
@@ -2108,10 +2108,26 @@ final class MenuPopoverController: NSViewController {
         let settingsBtn = makeIconBtn("gearshape", tooltip: "设置", x: w - 36, y: h - 34, size: 26, symbolSize: 13, action: #selector(showSettings))
         mainView.addSubview(settingsBtn)
 
-        let favoritesBtn = makeIconBtn("bookmark", tooltip: "收藏夹", x: w - 62, y: h - 34, size: 26, symbolSize: 13, action: #selector(showFavorites))
+        let favoritesBtn = makeIconBtn(
+            "bookmark",
+            tooltip: "收藏夹",
+            x: w - 62,
+            y: h - 34,
+            size: 26,
+            symbolSize: IconMetrics.settings,
+            action: #selector(showFavorites)
+        )
         mainView.addSubview(favoritesBtn)
 
-        let inboxBtn = makeIconBtn("tray", tooltip: "暂存箱", x: w - 88, y: h - 34, size: 26, symbolSize: 13, action: #selector(showInboxSheet))
+        let inboxBtn = makeIconBtn(
+            "tray",
+            tooltip: "暂存箱",
+            x: w - 88,
+            y: h - 34,
+            size: 26,
+            symbolSize: IconMetrics.settings,
+            action: #selector(showInboxSheet)
+        )
         inboxIconButton = inboxBtn
         inboxBadge.frame = NSRect(
             x: inboxBtn.frame.maxX - 13,

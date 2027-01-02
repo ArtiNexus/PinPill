@@ -41,6 +41,7 @@ explicitly asks for a new direction.
   panel instead of preserving an empty viewport.
 - The menu-bar brand mark is intentionally 16 pt so its filled silhouette
   matches neighbouring system status icons.
-- Settings row icons use the 10.5 pt optical size, 2 pt smaller than the
-  main-panel actions. Custom Dock manager and capture-overlay system glyphs
-  use 20 pt.
+- Settings row icons use the 10.5 pt optical size. Custom Dock manager and
+  capture-overlay system glyphs use 18 pt.
+- The main panel uses 10.5 pt for its favorites and inbox glyphs so they match
+  the settings rows; the settings gear keeps its own established size.

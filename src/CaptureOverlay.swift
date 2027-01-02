@@ -395,9 +395,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             (.codex, loadDockIcon(for: .codex, fallbackSymbol: "bubble.left.and.text.bubble.right"), true, 0),
             (.claude, loadDockIcon(for: .claude, fallbackSymbol: "brain"), true, 0),
             (.chrome, loadDockIcon(for: .chrome, fallbackSymbol: "globe"), true, 0),
-            (.obsidian, PinPillGlyph.image(.bookmark, size: 20), false, 0),
-            (.inbox, PinPillGlyph.image(.tray, size: 20), false, inboxCount),
-            (.clipboard, PinPillGlyph.image(.clipboard, size: 20), false, 0),
+            (.obsidian, PinPillGlyph.image(.bookmark, size: 18), false, 0),
+            (.inbox, PinPillGlyph.image(.tray, size: 18), false, inboxCount),
+            (.clipboard, PinPillGlyph.image(.clipboard, size: 18), false, 0),
         ]
         let installedEnabled = allDefs.filter {
             enabledSet.contains($0.0) && AppRegistry.isAvailable($0.0)
