@@ -332,6 +332,18 @@ expect(
     contrastRatio(.white, PinPillTheme.toastError) >= 3.0,
     "error circle keeps the white cross legible"
 )
+expect(
+    PinPillCursor.brandPointerImage.size == NSSize(width: 32, height: 32),
+    "brand pointer cursor uses a 32 pt canvas"
+)
+expect(
+    PinPillCursor.brandPointerImage.tiffRepresentation != nil,
+    "brand pointer cursor renders"
+)
+expect(
+    PinPillCursor.brandPointer.hotSpot == PinPillCursor.hotSpot,
+    "brand pointer hotspot sits at the top-left tip"
+)
 
 // JSON round trip & markdown
 let original = sampleBundle()
@@ -354,6 +366,15 @@ try? FileManager.default.removeItem(at: localDataRoot)
 setenv("PINPILL_DATA_DIR", localDataRoot.path, 1)
 expect(InboxStore.add(original) == 1, "inbox writes one capture")
 expect(InboxStore.load().first?.id == original.id, "inbox reloads saved capture")
+let newerInboxCapture = sampleBundle(
+    id: "cap_inbox_newer",
+    timestamp: "2026-12-31T12:00:00Z"
+)
+expect(InboxStore.add(newerInboxCapture) == 2, "inbox accepts a newer capture")
+expect(
+    InboxStore.loadNewestFirst().map(\.id) == [newerInboxCapture.id, original.id],
+    "inbox displays newest capture first"
+)
 let inboxPermissions = (try? FileManager.default.attributesOfItem(atPath: InboxStore.indexFile.path)[.posixPermissions] as? NSNumber)?.intValue
 expect(inboxPermissions == 0o600, "inbox index is written with owner-only permissions")
 expect(VaultStore.saveSlice(original) != nil, "local vault writes markdown slice")

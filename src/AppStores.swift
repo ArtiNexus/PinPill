@@ -107,6 +107,32 @@ enum InboxStore {
         loadWithStatus().items
     }
 
+    /// Panel display order: newest capture first, independent of on-disk append order.
+    static func loadNewestFirst() -> [CaptureBundle] {
+        loadNewestFirstWithStatus().items
+    }
+
+    static func loadNewestFirstWithStatus() -> LoadResult {
+        let result = loadWithStatus()
+        return LoadResult(items: newestFirst(result.items), warning: result.warning)
+    }
+
+    static func newestFirst(_ items: [CaptureBundle]) -> [CaptureBundle] {
+        let iso = ISO8601DateFormatter()
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let dated = items.enumerated().map { index, item -> (item: CaptureBundle, date: Date, order: Int) in
+            let date = iso.date(from: item.timestamp)
+                ?? fractional.date(from: item.timestamp)
+                ?? Date.distantPast
+            return (item, date, index)
+        }
+        return dated.sorted { lhs, rhs in
+            if lhs.date != rhs.date { return lhs.date > rhs.date }
+            return lhs.order > rhs.order
+        }.map(\.item)
+    }
+
     static func loadWithStatus() -> LoadResult {
         guard FileManager.default.fileExists(atPath: indexFile.path) else {
             return LoadResult(items: [], warning: nil)

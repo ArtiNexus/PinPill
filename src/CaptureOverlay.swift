@@ -255,7 +255,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
     override var acceptsFirstResponder: Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: PinPillCursor.brandPointer)
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

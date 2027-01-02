@@ -3270,7 +3270,7 @@ final class MenuPopoverController: NSViewController {
 
     private func rebuildInboxGrid() {
         inboxGrid.subviews.forEach { $0.removeFromSuperview() }
-        let loadResult = InboxStore.loadWithStatus()
+        let loadResult = InboxStore.loadNewestFirstWithStatus()
         let items = loadResult.items
         let width = panelW - 20
         if items.isEmpty {
@@ -3323,7 +3323,7 @@ final class MenuPopoverController: NSViewController {
 
     private func rebuildAllInboxList() {
         allInboxDoc.subviews.forEach { $0.removeFromSuperview() }
-        let loadResult = InboxStore.loadWithStatus()
+        let loadResult = InboxStore.loadNewestFirstWithStatus()
         let items = loadResult.items
         let width = max(1, allInboxCard.bounds.width - 10)
         guard !items.isEmpty else {

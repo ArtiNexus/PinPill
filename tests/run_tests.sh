@@ -10,6 +10,7 @@ swiftc \
   "${ROOT_DIR}/src/PinPillCore.swift" \
   "${ROOT_DIR}/src/AppStores.swift" \
   "${ROOT_DIR}/src/PinPillTheme.swift" \
+  "${ROOT_DIR}/src/PinPillCursor.swift" \
   "${TEST_BUILD_DIR}/main.swift" \
   -o "${TEST_BUILD_DIR}/pinpill-core-tests" \
   -framework AppKit \
