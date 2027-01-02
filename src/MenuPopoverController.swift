@@ -1814,8 +1814,26 @@ final class MenuPopoverController: NSViewController {
         )
     }
 
-    private func mainHeight(for itemCount: Int) -> CGFloat {
-        compactH
+    private func mainHeight(for itemCount: Int, hasWarning: Bool) -> CGFloat {
+        let visibleRows = max(0, min(itemCount, 3))
+        let cardH: CGFloat
+        if visibleRows > 0 {
+            cardH = CGFloat(visibleRows) * rowPitch
+        } else {
+            cardH = hasWarning ? 72 : 36
+        }
+        return 104 + cardH
+    }
+
+    private func allRecentPanelHeight(for itemCount: Int, hasWarning: Bool) -> CGFloat {
+        let visibleRows = max(0, min(itemCount, 6))
+        let cardH: CGFloat
+        if visibleRows > 0 {
+            cardH = CGFloat(visibleRows) * rowPitch
+        } else {
+            cardH = hasWarning ? 72 : 36
+        }
+        return 54 + cardH
     }
 
     private func inboxPanelHeight(for itemCount: Int) -> CGFloat {
@@ -1827,7 +1845,7 @@ final class MenuPopoverController: NSViewController {
     }
 
     private func scrollingPanelHeight(for itemCount: Int) -> CGFloat {
-        allRecentH
+        allInboxH
     }
 
     private let rowPitch: CGFloat = 36
@@ -1839,7 +1857,7 @@ final class MenuPopoverController: NSViewController {
     private let favoritesH: CGFloat = 272
     private let allInboxH: CGFloat = 272
     private let managerH: CGFloat = 346
-    private let allRecentH: CGFloat = 272
+    private let allRecentH: CGFloat = 270
     var onResize: ((NSSize) -> Void)?
 
     private func loadOrbIcon(for act: RouteAction) -> NSImage {
@@ -1890,6 +1908,8 @@ final class MenuPopoverController: NSViewController {
 
     private func showOnly(_ target: NSView) {
         dismissClearConfirmation(restoreFocus: false)
+        let recentLoad = CacheStore.loadWithStatus()
+        let recentHasWarning = recentLoad.warning != nil
         let newH: CGFloat
         if target === onboardingView { newH = onboardingH }
         else if target === dockManagerView { newH = managerH }
@@ -1897,8 +1917,17 @@ final class MenuPopoverController: NSViewController {
         else if target === inboxView { newH = inboxPanelHeight(for: InboxStore.load().count) }
         else if target === favoritesView { newH = favoritesPanelHeight(for: VaultStore.savedSlices().count) }
         else if target === allInboxView { newH = scrollingPanelHeight(for: InboxStore.load().count) }
-        else if target === allRecentView { newH = scrollingPanelHeight(for: CacheStore.loadWithStatus().items.count) }
-        else { newH = mainHeight(for: min(CacheStore.loadWithStatus().items.count, 3)) }
+        else if target === allRecentView {
+            newH = allRecentPanelHeight(
+                for: recentLoad.items.count,
+                hasWarning: recentHasWarning
+            )
+        } else {
+            newH = mainHeight(
+                for: min(recentLoad.items.count, 3),
+                hasWarning: recentHasWarning
+            )
+        }
         let newSize = NSSize(width: panelW, height: newH)
         view.frame = NSRect(origin: .zero, size: newSize)
         preferredContentSize = newSize
@@ -1939,7 +1968,7 @@ final class MenuPopoverController: NSViewController {
             allRecentView.frame = NSRect(origin: .zero, size: newSize)
             let cardW = panelW - 20
             let cardH = newH - 54
-            allRecentCard.frame = NSRect(x: 10, y: 10, width: cardW, height: cardH)
+            allRecentCard.frame = NSRect(x: 10, y: 12, width: cardW, height: cardH)
             allRecentScroll.frame = allRecentCard.bounds
             allRecentEmptyLabel.frame = NSRect(x: 0, y: (cardH - 20) / 2, width: cardW, height: 20)
             allRecentRecovery.frame = NSRect(
@@ -3168,7 +3197,7 @@ final class MenuPopoverController: NSViewController {
         let cardWidth = panelW - 20
 
         guard !items.isEmpty else {
-            let emptyH: CGFloat = 72
+            let emptyH: CGFloat = loadResult.warning == nil ? 36 : 72
             recentCard.frame = NSRect(
                 x: 10,
                 y: 12,

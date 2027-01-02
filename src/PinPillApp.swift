@@ -55,7 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let btn = statusItem.button {
             if let logoPath = Bundle.main.path(forResource: "macsky_logo", ofType: "png"),
                let logoImg = NSImage(contentsOfFile: logoPath) {
-                logoImg.size = NSSize(width: 18, height: 18)
+                // The filled brand mark reads optically larger than neighbouring
+                // menu-bar glyphs; keep it at 80% of the original 18 pt size.
+                logoImg.size = NSSize(width: 14.4, height: 14.4)
                 logoImg.isTemplate = true
                 btn.image = logoImg
             } else if let sym = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "PinPill") {

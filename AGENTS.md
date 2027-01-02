@@ -31,3 +31,13 @@ explicitly asks for a new direction.
 
 - Settings rows use one outline style at matching optical size. Do not mix
   filled SF Symbols with the shared outline family in the same list.
+
+## Adaptive panel height
+
+- The main panel shows at most three recent rows. Its height follows the
+  displayed row count: 0 rows use a compact empty state, 1 or 2 rows take only
+  their own height, and 3 rows use the full 212 pt panel.
+- “All recent” shows up to six rows before scrolling; fewer rows shrink the
+  panel instead of preserving an empty viewport.
+- The menu-bar brand mark is intentionally 14.4 pt (80% of the former 18 pt)
+  so its filled silhouette matches neighbouring system status icons.

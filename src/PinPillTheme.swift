@@ -95,6 +95,11 @@ enum PinPillGlyph {
         case bookmark
         case clipboard
         case folder
+        case video
+        case accessibility
+        case paperplane
+        case sliders
+        case power
 
         init?(symbolName: String) {
             switch symbolName {
@@ -107,6 +112,16 @@ enum PinPillGlyph {
                 self = .clipboard
             case "folder", "folder.fill":
                 self = .folder
+            case "video", "video.fill":
+                self = .video
+            case "accessibility":
+                self = .accessibility
+            case "paperplane", "paperplane.fill":
+                self = .paperplane
+            case "slider.horizontal.3":
+                self = .sliders
+            case "power":
+                self = .power
             default:
                 return nil
             }
@@ -119,13 +134,18 @@ enum PinPillGlyph {
         tint: NSColor = PinPillTheme.iconPearl
     ) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
-            let scale = (size / 24.0) * 1.15
+            let scale = (size / 24.0) * 1.3
             let center = size / 2.0
             func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
                 NSPoint(
                     x: center + (x - 12.0) * scale,
                     y: center - (y - 12.0) * scale
                 )
+            }
+            func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect {
+                let origin = p(x, y + h)
+                return NSRect(x: origin.x, y: origin.y,
+                              width: w * scale, height: h * scale)
             }
             func stroke(_ path: NSBezierPath) {
                 path.lineWidth = max(1.15, size * 0.08)
@@ -221,6 +241,101 @@ enum PinPillGlyph {
                 path.line(to: p(3.0, 19.0))
                 path.close()
                 stroke(path)
+
+            case .video:
+                let body = NSBezierPath(
+                    roundedRect: r(2.8, 6.4, 12.2, 11.2),
+                    xRadius: 2.6 * scale,
+                    yRadius: 2.6 * scale
+                )
+                stroke(body)
+
+                let lens = NSBezierPath()
+                lens.move(to: p(15.0, 10.4))
+                lens.line(to: p(21.0, 7.1))
+                lens.line(to: p(21.0, 16.9))
+                lens.line(to: p(15.0, 13.6))
+                lens.close()
+                stroke(lens)
+
+            case .accessibility:
+                let ring = NSBezierPath(ovalIn: r(2.8, 2.8, 18.4, 18.4))
+                stroke(ring)
+
+                let head = NSBezierPath(ovalIn: r(10.7, 6.4, 2.6, 2.6))
+                stroke(head)
+
+                let arms = NSBezierPath()
+                arms.move(to: p(6.7, 11.2))
+                arms.line(to: p(17.3, 11.2))
+                stroke(arms)
+
+                let torso = NSBezierPath()
+                torso.move(to: p(12.0, 10.2))
+                torso.line(to: p(12.0, 14.8))
+                stroke(torso)
+
+                let leftLeg = NSBezierPath()
+                leftLeg.move(to: p(12.0, 14.8))
+                leftLeg.line(to: p(8.8, 19.1))
+                stroke(leftLeg)
+
+                let rightLeg = NSBezierPath()
+                rightLeg.move(to: p(12.0, 14.8))
+                rightLeg.line(to: p(15.2, 19.1))
+                stroke(rightLeg)
+
+            case .paperplane:
+                let body = NSBezierPath()
+                body.move(to: p(21.0, 3.5))
+                body.line(to: p(3.3, 10.4))
+                body.line(to: p(9.6, 13.0))
+                body.line(to: p(12.5, 19.8))
+                body.line(to: p(15.4, 13.6))
+                body.close()
+                stroke(body)
+
+                let fold = NSBezierPath()
+                fold.move(to: p(9.6, 13.0))
+                fold.line(to: p(21.0, 3.5))
+                stroke(fold)
+
+            case .sliders:
+                let rows: [(CGFloat, CGFloat, CGFloat)] = [
+                    (6.3, 8.8, 11.2),
+                    (12.0, 15.1, 17.5),
+                    (17.7, 10.2, 12.6)
+                ]
+                for (y, knobX, rightStart) in rows {
+                    let left = NSBezierPath()
+                    left.move(to: p(3.2, y))
+                    left.line(to: p(knobX - 2.7, y))
+                    stroke(left)
+
+                    let knob = NSBezierPath(ovalIn: r(knobX - 2.2, y - 2.2, 4.4, 4.4))
+                    stroke(knob)
+
+                    let right = NSBezierPath()
+                    right.move(to: p(rightStart, y))
+                    right.line(to: p(20.8, y))
+                    stroke(right)
+                }
+
+            case .power:
+                let arc = NSBezierPath()
+                arc.appendArc(
+                    withCenter: p(12.0, 13.0),
+                    radius: 7.2 * scale,
+                    startAngle: 48,
+                    endAngle: -228,
+                    clockwise: true
+                )
+                stroke(arc)
+
+                let stem = NSBezierPath()
+                stem.move(to: p(12.0, 3.0))
+                stem.line(to: p(12.0, 11.6))
+                stroke(stem)
             }
             return true
         }
