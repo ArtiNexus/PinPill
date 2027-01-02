@@ -44,9 +44,9 @@ explicitly asks for a new direction.
   panel instead of preserving an empty viewport.
 - The menu-bar brand mark is intentionally 16 pt so its filled silhouette
   matches neighbouring system status icons.
-- Settings row icons use the 10.5 pt optical size. Custom Dock manager and
-  capture-overlay system glyphs use 18 pt.
-- The main panel uses 10.5 pt for its favorites and inbox glyphs so they match
-  the settings rows; the settings gear keeps its own established size.
+- Settings row icons are alpha-normalized to a 12 pt maximum visible dimension.
+  Custom Dock manager and capture-overlay system glyphs use 18 pt canvases.
+- The main panel settings, favorites, and inbox icons are all alpha-normalized
+  to the same 12 pt maximum visible dimension.
 - Dock manager plus/minus circles are 17 pt. Added-item minus buttons are green;
   available-item plus buttons stay orange.

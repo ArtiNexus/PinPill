@@ -1508,10 +1508,11 @@ final class MenuPopoverController: NSViewController {
     private let ink = PinPillTheme.ink
     private let mutedInk = PinPillTheme.mutedInk
     private let subtleInk = PinPillTheme.subtleInk
+    private var opticalIconCache: [String: NSImage] = [:]
 
     private enum IconMetrics {
         static let panel: CGFloat = 12.5
-        static let settings: CGFloat = 10.5
+        static let optical: CGFloat = 12
         static let gridMore: CGFloat = 18
         static let compact: CGFloat = 14
         static let micro: CGFloat = 8
@@ -1546,6 +1547,10 @@ final class MenuPopoverController: NSViewController {
             colored = base.withSymbolConfiguration(cfg) ?? base
         }
         guard relief else { return colored }
+        return addIconRelief(to: colored)
+    }
+
+    private func addIconRelief(to colored: NSImage) -> NSImage {
 
         let padding: CGFloat = 2
         let canvas = NSSize(
@@ -1588,6 +1593,114 @@ final class MenuPopoverController: NSViewController {
             }
             return true
         }
+    }
+
+    /// Normalize the visible alpha bounds rather than the nominal point size.
+    /// A gear, a wide tray, and a narrow bookmark can then occupy the same
+    /// optical box despite coming from different icon systems.
+    private func opticalIcon(
+        _ symbol: String,
+        target: CGFloat,
+        tint: NSColor = PinPillTheme.iconPearl,
+        relief: Bool = true
+    ) -> NSImage {
+        let key = "\(symbol)|\(target)|\(tint.description)|\(relief)"
+        if let cached = opticalIconCache[key] { return cached }
+
+        let source: NSImage
+        if let glyphKind = PinPillGlyph.Kind(symbolName: symbol) {
+            source = PinPillGlyph.image(glyphKind, size: 72, tint: tint)
+        } else {
+            source = sfIcon(symbol, size: 72, tint: tint, relief: false)
+        }
+
+        guard let bounds = alphaBounds(of: source),
+              bounds.width > 0,
+              bounds.height > 0 else {
+            return source
+        }
+
+        let raster: CGFloat = 72
+        let targetVisible = max(1, target)
+        let scale = targetVisible / max(bounds.width, bounds.height)
+        let canvasSize = targetVisible + 2
+        let fullSide = raster * scale
+        let bboxWidth = bounds.width * scale
+        let bboxHeight = bounds.height * scale
+        let fullRect = NSRect(
+            x: (canvasSize - bboxWidth) / 2 - bounds.minX * scale,
+            y: (canvasSize - bboxHeight) / 2 - bounds.minY * scale,
+            width: fullSide,
+            height: fullSide
+        )
+
+        let normalized = NSImage(
+            size: NSSize(width: canvasSize, height: canvasSize),
+            flipped: false
+        ) { _ in
+            source.draw(in: fullRect, from: .zero, operation: .sourceOver, fraction: 1)
+            return true
+        }
+        let result = relief ? addIconRelief(to: normalized) : normalized
+        opticalIconCache[key] = result
+        return result
+    }
+
+    private func alphaBounds(of image: NSImage) -> CGRect? {
+        let raster = 72
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: raster,
+            pixelsHigh: raster,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bitmapFormat: [],
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ), let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            return nil
+        }
+        rep.size = NSSize(width: raster, height: raster)
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        NSColor.clear.setFill()
+        NSRect(x: 0, y: 0, width: raster, height: raster).fill()
+        image.draw(
+            in: NSRect(x: 0, y: 0, width: raster, height: raster),
+            from: .zero,
+            operation: .sourceOver,
+            fraction: 1
+        )
+        context.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+
+        var minX = raster
+        var minY = raster
+        var maxX = -1
+        var maxY = -1
+        for y in 0..<raster {
+            for x in 0..<raster {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                      color.alphaComponent > 0.03 else {
+                    continue
+                }
+                minX = min(minX, x)
+                minY = min(minY, y)
+                maxX = max(maxX, x)
+                maxY = max(maxY, y)
+            }
+        }
+        guard maxX >= minX, maxY >= minY else { return nil }
+        return CGRect(
+            x: minX,
+            y: minY,
+            width: maxX - minX + 1,
+            height: maxY - minY + 1
+        )
     }
 
     private func clipboardIcon(size: CGFloat, tint: NSColor, relief: Bool = true) -> NSImage {
@@ -1646,12 +1759,30 @@ final class MenuPopoverController: NSViewController {
         y: CGFloat,
         size: CGFloat = 32,
         symbolSize: CGFloat = IconMetrics.panel,
+        opticalSize: CGFloat? = nil,
         tint: NSColor? = nil,
         bg: NSColor = .clear,
         action: Selector
     ) -> NSButton {
+        let resolvedTint = tint ?? PinPillTheme.iconPearl
+        let image: NSImage
+        if let opticalSize {
+            image = opticalIcon(
+                symbol,
+                target: opticalSize,
+                tint: resolvedTint,
+                relief: true
+            )
+        } else {
+            image = sfIcon(
+                symbol,
+                size: symbolSize,
+                tint: resolvedTint,
+                relief: true
+            )
+        }
         let b = NSButton(
-            image: sfIcon(symbol, size: symbolSize, tint: tint ?? PinPillTheme.iconPearl, relief: true),
+            image: image,
             target: self,
             action: action
         )
@@ -1780,11 +1911,21 @@ final class MenuPopoverController: NSViewController {
         symbol: String,
         frame: NSRect,
         tint: NSColor,
-        symbolSize: CGFloat = IconMetrics.panel
+        symbolSize: CGFloat = IconMetrics.panel,
+        opticalSize: CGFloat? = nil
     ) -> NSView {
         let tile = NSView(frame: frame)
         let icon = NSImageView(frame: NSRect(x: 4, y: 4, width: 24, height: 24))
-        icon.image = sfIcon(symbol, size: symbolSize, tint: tint, relief: true)
+        if let opticalSize {
+            icon.image = opticalIcon(
+                symbol,
+                target: opticalSize,
+                tint: tint,
+                relief: true
+            )
+        } else {
+            icon.image = sfIcon(symbol, size: symbolSize, tint: tint, relief: true)
+        }
         icon.imageScaling = .scaleProportionallyDown
         icon.imageAlignment = .alignCenter
         icon.setAccessibilityElement(false)
@@ -2117,7 +2258,15 @@ final class MenuPopoverController: NSViewController {
         brand.frame = NSRect(x: 33, y: h - 29, width: 140, height: 18)
         mainView.addSubview(brand)
 
-        let settingsBtn = makeIconBtn("gearshape", tooltip: "设置", x: w - 36, y: h - 34, size: 26, symbolSize: 13, action: #selector(showSettings))
+        let settingsBtn = makeIconBtn(
+            "gearshape",
+            tooltip: "设置",
+            x: w - 36,
+            y: h - 34,
+            size: 26,
+            opticalSize: IconMetrics.optical,
+            action: #selector(showSettings)
+        )
         mainView.addSubview(settingsBtn)
 
         let favoritesBtn = makeIconBtn(
@@ -2126,7 +2275,7 @@ final class MenuPopoverController: NSViewController {
             x: w - 62,
             y: h - 34,
             size: 26,
-            symbolSize: IconMetrics.settings,
+            opticalSize: IconMetrics.optical,
             action: #selector(showFavorites)
         )
         mainView.addSubview(favoritesBtn)
@@ -2137,7 +2286,7 @@ final class MenuPopoverController: NSViewController {
             x: w - 88,
             y: h - 34,
             size: 26,
-            symbolSize: IconMetrics.settings,
+            opticalSize: IconMetrics.optical,
             action: #selector(showInboxSheet)
         )
         inboxIconButton = inboxBtn
@@ -2473,7 +2622,7 @@ final class MenuPopoverController: NSViewController {
                 symbol: symbol,
                 frame: NSRect(x: 4, y: (settingsRowH - 32) / 2, width: 32, height: 32),
                 tint: PinPillTheme.iconPearl,
-                symbolSize: IconMetrics.settings
+                opticalSize: IconMetrics.optical
             )
             hit.addSubview(tile)
             let chevX = navW - 8 - 14
@@ -3492,19 +3641,18 @@ final class MenuPopoverController: NSViewController {
         let axOK = AutoSend.hasAccessibility()
         gearDot.isHidden = (scOK && axOK)
 
-        scIcon.image = sfIcon("video", size: IconMetrics.settings, tint: PinPillTheme.iconPearl, relief: true)
+        scIcon.image = opticalIcon("video", target: IconMetrics.optical, relief: true)
         scIcon.setAccessibilityElement(false)
         scSwitch.isGranted = scOK
 
         let axSym = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil) != nil ? "accessibility" : "figure.stand"
-        axIcon.image = sfIcon(axSym, size: IconMetrics.settings, tint: PinPillTheme.iconPearl, relief: true)
+        axIcon.image = opticalIcon(axSym, target: IconMetrics.optical, relief: true)
         axIcon.setAccessibilityElement(false)
         axSwitch.isGranted = axOK
 
-        autoSendIcon.image = sfIcon(
+        autoSendIcon.image = opticalIcon(
             "paperplane",
-            size: IconMetrics.settings,
-            tint: PinPillTheme.iconPearl,
+            target: IconMetrics.optical,
             relief: true
         )
         autoSendIcon.setAccessibilityElement(false)
