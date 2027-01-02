@@ -302,6 +302,21 @@ enum VaultStore {
         return slices
     }
 
+    /// OCR text for a text-only saved slice, mirroring the inbox copy action.
+    static func plainText(for slice: SavedSlice) -> String {
+        let fileURL = rootDir.appendingPathComponent("\(slice.id).md")
+        guard let markdown = try? String(contentsOf: fileURL, encoding: .utf8) else {
+            return ""
+        }
+        if let start = markdown.range(of: "```text\n") {
+            let remainder = markdown[start.upperBound...]
+            if let end = remainder.range(of: "\n```") {
+                return String(remainder[..<end.lowerBound])
+            }
+        }
+        return markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func saveSlice(_ bundle: CaptureBundle) -> (URL, String)? {
         let title = smartTitle(for: bundle)
         let fileURL = rootDir.appendingPathComponent("\(bundle.id).md")

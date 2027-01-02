@@ -65,3 +65,23 @@ enum PinPillTheme {
     // Shared tactile material for interface icons.
     static let iconPearl = rgb(0xE6E4DE)
 }
+
+/// Circular inbox badge metrics. Multi-digit counts grow the circle in small
+/// steps instead of stretching it into a capsule; 100+ is capped at "99+".
+enum PinPillBadgeMetrics {
+    static func displayText(for count: Int) -> String {
+        count > 99 ? "99+" : "\(max(0, count))"
+    }
+
+    static func diameter(for count: Int) -> CGFloat {
+        if count > 99 { return 17 }
+        if count >= 10 { return 15 }
+        return 13
+    }
+
+    static func fontSize(for text: String) -> CGFloat {
+        if text.count >= 3 { return 6.5 }
+        if text.count == 2 { return 7.6 }
+        return 8.3
+    }
+}

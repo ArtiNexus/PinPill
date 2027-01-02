@@ -142,6 +142,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popoverVC.onCopyRecent = { [weak self] bundle in
             self?.copyRecent(bundle)
         }
+        popoverVC.onCopySaved = { [weak self] slice in
+            self?.copySaved(slice)
+        }
     }
 
     private func repositionMenuPanel(size: NSSize, animate: Bool = false) {
@@ -283,6 +286,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     : "复制失败 · 详情见日志",
                 on: screen
             )
+        }
+    }
+
+    private func copySaved(_ slice: VaultStore.SavedSlice) {
+        let pasteboard = NSPasteboard.general
+        let copied: Bool
+        let message: String
+        if let path = slice.imagePath, let image = NSImage(contentsOfFile: path) {
+            pasteboard.clearContents()
+            copied = pasteboard.writeObjects([image])
+            message = copied ? "已复制该条截图" : "复制失败 · 详情见日志"
+        } else {
+            let text = VaultStore.plainText(for: slice)
+            pasteboard.clearContents()
+            copied = !text.isEmpty && pasteboard.setString(text, forType: .string)
+            message = copied ? "已复制该条文字" : "复制失败 · 详情见日志"
+        }
+        if let screen = NSScreen.main {
+            ToastHUD.show(message, on: screen)
         }
     }
 

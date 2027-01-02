@@ -570,17 +570,13 @@ final class CountBadgeView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard !countText.isEmpty else { return }
-        let badgePath = NSBezierPath(
-            roundedRect: bounds,
-            xRadius: bounds.height / 2,
-            yRadius: bounds.height / 2
-        )
+        let badgePath = NSBezierPath(ovalIn: bounds)
         PinPillTheme.dangerFill.setFill()
         badgePath.fill()
 
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        let fontSize: CGFloat = countText.count > 1 ? 7.4 : 8.3
+        let fontSize = PinPillBadgeMetrics.fontSize(for: countText)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .bold),
             .foregroundColor: PinPillTheme.dangerOn,
@@ -1412,6 +1408,7 @@ final class DockActionCircleButton: NSButton {
 final class MenuPopoverController: NSViewController {
     var onAction: ((String) -> Void)?
     var onCopyRecent: ((CaptureBundle) -> Void)?
+    var onCopySaved: ((VaultStore.SavedSlice) -> Void)?
 
     private let onboardingView = NSView()
     private let mainView = NSView()
@@ -3040,9 +3037,9 @@ final class MenuPopoverController: NSViewController {
             78,
             ceil((timeText as NSString).size(withAttributes: [.font: metaFont]).width) + 2
         )
-        let bookmarkW: CGFloat = 15
-        let bookmarkX = width - 8 - bookmarkW
-        let timeX = bookmarkX - 7 - timeW
+        let copyW: CGFloat = 22
+        let copyX = width - 8 - copyW
+        let timeX = copyX - 4 - timeW
         let titleX: CGFloat = 41
 
         let title = NSTextField(labelWithString: slice.title)
@@ -3068,18 +3065,20 @@ final class MenuPopoverController: NSViewController {
         meta.frame = NSRect(x: timeX, y: (rowHeight - 15) / 2, width: timeW, height: 15)
         row.addSubview(meta)
 
-        let bookmark = NSImageView(frame: NSRect(
-            x: bookmarkX,
-            y: (rowHeight - bookmarkW) / 2,
-            width: bookmarkW,
-            height: bookmarkW
-        ))
-        bookmark.image = sfIcon("bookmark.fill", size: 13.5, tint: PinPillTheme.iconPearl, relief: true)
-        bookmark.imageAlignment = .alignCenter
-        bookmark.setAccessibilityElement(true)
-        bookmark.setAccessibilityRole(.image)
-        bookmark.setAccessibilityLabel("已收藏")
-        row.addSubview(bookmark)
+        let copyButton = ClosureButton(
+            image: sfIcon("square.on.square", size: 12.5, tint: PinPillTheme.iconPearl, relief: true),
+            tooltip: "复制 \(slice.title)"
+        ) { [weak self] in
+            self?.onCopySaved?(slice)
+        }
+        copyButton.configureHover(
+            normalImage: sfIcon("square.on.square", size: 12.5, tint: PinPillTheme.iconPearl, relief: true),
+            hoverImage: sfIcon("square.on.square", size: 12.5, tint: amber, relief: true),
+            normalBackground: NSColor.clear,
+            hoverBackground: NSColor.clear
+        )
+        copyButton.frame = NSRect(x: copyX, y: (rowHeight - copyW) / 2, width: copyW, height: copyW)
+        row.addSubview(copyButton)
 
         if showDivider {
             let divider = NSView(frame: NSRect(x: 8, y: rowHeight - 1, width: width - 16, height: 1))
@@ -3443,18 +3442,21 @@ final class MenuPopoverController: NSViewController {
         refreshPermissionsOnly()
 
         let ic = InboxStore.load().count
-        let badgeText = "\(ic)"
+        let badgeText = PinPillBadgeMetrics.displayText(for: ic)
         inboxBadge.countText = badgeText
         inboxBadge.setAccessibilityLabel("\(ic) 条暂存")
         inboxBadge.isHidden = (ic == 0)
         if let button = inboxIconButton {
-            let badgeWidth: CGFloat = badgeText.count > 1 ? max(20, CGFloat(12 + badgeText.count * 5)) : 13
-            let badgeHeight: CGFloat = 13
+            let badgeDiameter = PinPillBadgeMetrics.diameter(for: ic)
+            let center = NSPoint(
+                x: button.frame.maxX - 6.5,
+                y: button.frame.maxY - 6.5
+            )
             inboxBadge.frame = NSRect(
-                x: button.frame.maxX - badgeWidth,
-                y: button.frame.maxY - 13,
-                width: badgeWidth,
-                height: badgeHeight
+                x: center.x - badgeDiameter / 2,
+                y: center.y - badgeDiameter / 2,
+                width: badgeDiameter,
+                height: badgeDiameter
             )
         }
         rebuildRecentList()

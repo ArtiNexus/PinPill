@@ -364,6 +364,21 @@ expect(
     PinPillNotificationStyle.statusIcon(for: .success).tiffRepresentation != nil,
     "compact notification status icon renders"
 )
+expect(
+    PinPillBadgeMetrics.displayText(for: 7) == "7"
+        && PinPillBadgeMetrics.diameter(for: 7) == 13,
+    "single-digit inbox badge stays a compact circle"
+)
+expect(
+    PinPillBadgeMetrics.displayText(for: 42) == "42"
+        && PinPillBadgeMetrics.diameter(for: 42) == 15,
+    "two-digit inbox badge grows as a circle instead of a capsule"
+)
+expect(
+    PinPillBadgeMetrics.displayText(for: 128) == "99+"
+        && PinPillBadgeMetrics.diameter(for: 128) == 17,
+    "large inbox counts cap at 99+ inside a circular badge"
+)
 
 // JSON round trip & markdown
 let original = sampleBundle()
@@ -398,6 +413,12 @@ expect(
 let inboxPermissions = (try? FileManager.default.attributesOfItem(atPath: InboxStore.indexFile.path)[.posixPermissions] as? NSNumber)?.intValue
 expect(inboxPermissions == 0o600, "inbox index is written with owner-only permissions")
 expect(VaultStore.saveSlice(original) != nil, "local vault writes markdown slice")
+if let savedSlice = VaultStore.savedSlices().first {
+    expect(
+        VaultStore.plainText(for: savedSlice) == original.extraction.ocrText,
+        "saved favorite copies its OCR text like the inbox"
+    )
+}
 let savedMarkdown = VaultStore.rootDir.appendingPathComponent("\(original.id).md")
 let savedPermissions = (try? FileManager.default.attributesOfItem(atPath: savedMarkdown.path)[.posixPermissions] as? NSNumber)?.intValue
 expect(savedPermissions == 0o600, "saved slice is written with owner-only permissions")
