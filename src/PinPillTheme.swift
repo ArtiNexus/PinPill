@@ -119,9 +119,13 @@ enum PinPillGlyph {
         tint: NSColor = PinPillTheme.iconPearl
     ) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
-            let scale = size / 24.0
+            let scale = (size / 24.0) * 1.15
+            let center = size / 2.0
             func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
-                NSPoint(x: x * scale, y: (24.0 - y) * scale)
+                NSPoint(
+                    x: center + (x - 12.0) * scale,
+                    y: center - (y - 12.0) * scale
+                )
             }
             func stroke(_ path: NSBezierPath) {
                 path.lineWidth = max(1.15, size * 0.08)
@@ -171,8 +175,9 @@ enum PinPillGlyph {
                 stroke(path)
 
             case .clipboard:
+                let boardOrigin = p(6.0, 20.0)
                 let board = NSBezierPath(
-                    roundedRect: NSRect(x: 6.0 * scale, y: 5.0 * scale,
+                    roundedRect: NSRect(x: boardOrigin.x, y: boardOrigin.y,
                                         width: 12.0 * scale, height: 15.0 * scale),
                     xRadius: 2.0 * scale,
                     yRadius: 2.0 * scale

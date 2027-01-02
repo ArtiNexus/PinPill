@@ -1322,7 +1322,7 @@ private final class CompactOnboardingSceneView: NSView {
             let tint: NSColor = index == 1 ? PinPillTheme.amberInk : PinPillTheme.iconPearl
             let configured: NSImage
             if let glyphKind = PinPillGlyph.Kind(symbolName: symbolName) {
-                configured = PinPillGlyph.image(glyphKind, size: 10.5, tint: tint)
+                configured = PinPillGlyph.image(glyphKind, size: 13, tint: tint)
             } else if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) {
                 let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
                     .applying(NSImage.SymbolConfiguration(hierarchicalColor: tint))
@@ -1523,7 +1523,9 @@ final class MenuPopoverController: NSViewController {
     ) -> NSImage {
         let colored: NSImage
         if let glyphKind = PinPillGlyph.Kind(symbolName: name) {
-            colored = PinPillGlyph.image(glyphKind, size: size, tint: tint)
+            // The custom family fills its 24 pt source canvas more modestly than
+            // SF Symbols. Match their optical bounds before applying relief.
+            colored = PinPillGlyph.image(glyphKind, size: size * 1.3, tint: tint)
         } else {
             let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
             let cfg = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
@@ -3425,7 +3427,7 @@ final class MenuPopoverController: NSViewController {
         let axOK = AutoSend.hasAccessibility()
         gearDot.isHidden = (scOK && axOK)
 
-        scIcon.image = sfIcon("video.fill", size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
+        scIcon.image = sfIcon("video", size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
         scIcon.setAccessibilityElement(false)
         scSwitch.isGranted = scOK
 
@@ -3435,7 +3437,7 @@ final class MenuPopoverController: NSViewController {
         axSwitch.isGranted = axOK
 
         autoSendIcon.image = sfIcon(
-            "paperplane.fill",
+            "paperplane",
             size: IconMetrics.panel,
             tint: PinPillTheme.iconPearl,
             relief: true
