@@ -1500,11 +1500,12 @@ final class MenuPopoverController: NSViewController {
 
     private enum IconMetrics {
         static let panel: CGFloat = 12.5
+        static let settings: CGFloat = 10.5
         static let gridMore: CGFloat = 18
         static let compact: CGFloat = 14
         static let micro: CGFloat = 8
         static let route: CGFloat = 20
-        static let dockSystem: CGFloat = 22
+        static let dockSystem: CGFloat = 20
     }
 
     private enum GridMetrics {
@@ -1763,10 +1764,15 @@ final class MenuPopoverController: NSViewController {
         return logo
     }
 
-    private func makeIconTile(symbol: String, frame: NSRect, tint: NSColor) -> NSView {
+    private func makeIconTile(
+        symbol: String,
+        frame: NSRect,
+        tint: NSColor,
+        symbolSize: CGFloat = IconMetrics.panel
+    ) -> NSView {
         let tile = NSView(frame: frame)
         let icon = NSImageView(frame: NSRect(x: 4, y: 4, width: 24, height: 24))
-        icon.image = sfIcon(symbol, size: IconMetrics.panel, tint: tint, relief: true)
+        icon.image = sfIcon(symbol, size: symbolSize, tint: tint, relief: true)
         icon.imageScaling = .scaleProportionallyDown
         icon.imageAlignment = .alignCenter
         icon.setAccessibilityElement(false)
@@ -2438,7 +2444,8 @@ final class MenuPopoverController: NSViewController {
             let tile = makeIconTile(
                 symbol: symbol,
                 frame: NSRect(x: 4, y: (settingsRowH - 32) / 2, width: 32, height: 32),
-                tint: PinPillTheme.iconPearl
+                tint: PinPillTheme.iconPearl,
+                symbolSize: IconMetrics.settings
             )
             hit.addSubview(tile)
             let chevX = navW - 8 - 14
@@ -3456,18 +3463,18 @@ final class MenuPopoverController: NSViewController {
         let axOK = AutoSend.hasAccessibility()
         gearDot.isHidden = (scOK && axOK)
 
-        scIcon.image = sfIcon("video", size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
+        scIcon.image = sfIcon("video", size: IconMetrics.settings, tint: PinPillTheme.iconPearl, relief: true)
         scIcon.setAccessibilityElement(false)
         scSwitch.isGranted = scOK
 
         let axSym = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil) != nil ? "accessibility" : "figure.stand"
-        axIcon.image = sfIcon(axSym, size: IconMetrics.panel, tint: PinPillTheme.iconPearl, relief: true)
+        axIcon.image = sfIcon(axSym, size: IconMetrics.settings, tint: PinPillTheme.iconPearl, relief: true)
         axIcon.setAccessibilityElement(false)
         axSwitch.isGranted = axOK
 
         autoSendIcon.image = sfIcon(
             "paperplane",
-            size: IconMetrics.panel,
+            size: IconMetrics.settings,
             tint: PinPillTheme.iconPearl,
             relief: true
         )

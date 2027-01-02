@@ -39,5 +39,8 @@ explicitly asks for a new direction.
   their own height, and 3 rows use the full 212 pt panel.
 - “All recent” shows up to six rows before scrolling; fewer rows shrink the
   panel instead of preserving an empty viewport.
-- The menu-bar brand mark is intentionally 14.4 pt (80% of the former 18 pt)
-  so its filled silhouette matches neighbouring system status icons.
+- The menu-bar brand mark is intentionally 16 pt so its filled silhouette
+  matches neighbouring system status icons.
+- Settings row icons use the 10.5 pt optical size, 2 pt smaller than the
+  main-panel actions. Custom Dock manager and capture-overlay system glyphs
+  use 20 pt.
