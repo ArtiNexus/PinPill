@@ -210,10 +210,12 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     private var isDragging = false
     private var isLocked = false
     private var keyboardSelectionActive = false
+    private var selectionDimProgress: CGFloat = 0
+    private var selectionDimTimer: Timer?
+    private var selectionDimStartTime: CFTimeInterval = 0
+    private var selectionDimFromProgress: CGFloat = 0
+    private let selectionDimDuration: CFTimeInterval = 0.14
     private var keyboardOrbIndex = 0
-
-    // Subtle 100ms shutter white flash
-    private let shutterView = NSView()
 
     // Dock container that MORPHS IN PLACE into the AI input bar (zero second jump!)
     private let dockShell = NSVisualEffectView()
@@ -250,10 +252,13 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         setAccessibilityLabel("PinPill 冻结屏幕划选")
         setAccessibilityHelp("拖动鼠标或用方向键建立选区；确认后用方向键切换目标，回车执行，Esc 取消")
         setupDockAndMorphComposer()
-        setupShutterFlash()
     }
 
     required init?(coder: NSCoder) { fatalError() }
+    deinit {
+        selectionDimTimer?.invalidate()
+        animTimer?.invalidate()
+    }
     override var acceptsFirstResponder: Bool { true }
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: PinPillCursor.brandPointer)
@@ -267,20 +272,41 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         trackingArea = ta
     }
 
-    private func setupShutterFlash() {
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+    private func startSelectionDimAnimation() {
+        if selectionDimProgress >= 0.999 {
+            selectionDimProgress = 1
+            needsDisplay = true
             return
         }
-        shutterView.frame = bounds
-        shutterView.wantsLayer = true
-        shutterView.layer?.backgroundColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.22).cgColor
-        addSubview(shutterView)
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.14
-            shutterView.animator().alphaValue = 0.0
-        }, completionHandler: { [weak self] in
-            self?.shutterView.removeFromSuperview()
-        })
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            stopSelectionDimAnimation()
+            selectionDimProgress = 1
+            needsDisplay = true
+            return
+        }
+        guard selectionDimTimer == nil else { return }
+        selectionDimFromProgress = selectionDimProgress
+        selectionDimStartTime = CACurrentMediaTime()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let elapsed = CACurrentMediaTime() - self.selectionDimStartTime
+            let t = min(1, max(0, elapsed / self.selectionDimDuration))
+            let eased = 1 - pow(1 - t, 3)
+            self.selectionDimProgress = self.selectionDimFromProgress
+                + (1 - self.selectionDimFromProgress) * CGFloat(eased)
+            if t >= 1 {
+                self.selectionDimProgress = 1
+                self.stopSelectionDimAnimation()
+            }
+            self.needsDisplay = true
+        }
+        selectionDimTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func stopSelectionDimAnimation() {
+        selectionDimTimer?.invalidate()
+        selectionDimTimer = nil
     }
 
     private func loadDockIcon(for action: RouteAction, fallbackSymbol: String) -> NSImage {
@@ -722,14 +748,26 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         ctx.saveGState()
         ctx.draw(frozenImage, in: bounds)
 
-        // Subtle dark vignette veil over unselected area
-        ctx.setFillColor(NSColor(srgbRed: 0.02, green: 0.02, blue: 0.02, alpha: 0.36).cgColor)
-        if selectionRect.width > 2 && selectionRect.height > 2 {
-            let path = CGMutablePath()
-            path.addRect(bounds)
-            path.addRect(selectionRect)
-            ctx.addPath(path)
-            ctx.fillPath(using: .evenOdd)
+        // No full-screen flash or initial darkening: the frozen frame starts at
+        // 100% brightness. The outside veil fades in only once a selection begins.
+        let hasSelection = selectionRect.width > 2 && selectionRect.height > 2
+        let veilAlpha: CGFloat = 0.36 * selectionDimProgress
+        if veilAlpha > 0.001 {
+            ctx.setFillColor(
+                NSColor(srgbRed: 0.02, green: 0.02, blue: 0.02, alpha: veilAlpha).cgColor
+            )
+            if hasSelection {
+                let path = CGMutablePath()
+                path.addRect(bounds)
+                path.addRect(selectionRect)
+                ctx.addPath(path)
+                ctx.fillPath(using: .evenOdd)
+            } else {
+                ctx.fill(bounds)
+            }
+        }
+
+        if hasSelection {
 
             // Selection: the same bright orange as the current PinPill logo.
             let r = selectionRect
@@ -778,7 +816,6 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
                 withAttributes: dAttrs
             )
         } else {
-            ctx.fill(bounds)
             let hint = "已定格 · 左键划选，或按方向键框选 · Esc 取消"
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: PinPillNotificationStyle.font,
@@ -841,11 +878,18 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         let p = convert(event.locationInWindow, from: nil)
         if pendingAIAction != nil && dockShell.frame.contains(p) { return }
         if pendingAIAction != nil { handleEscape(); return }
+        let replacingLockedSelection = isLocked
+            && selectionRect.width >= 12
+            && selectionRect.height >= 12
         startPoint = p
         selectionRect = CGRect(origin: p, size: .zero)
         isDragging = true
         isLocked = false
         keyboardSelectionActive = false
+        if !replacingLockedSelection {
+            stopSelectionDimAnimation()
+            selectionDimProgress = 0
+        }
         for orb in orbButtons { orb.isKeyboardHighlighted = false }
         dockShell.isHidden = true
         semanticCard.isHidden = true
@@ -857,6 +901,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         let cur = convert(event.locationInWindow, from: nil)
         selectionRect = CGRect(x: min(s.x, cur.x), y: min(s.y, cur.y),
                                width: abs(cur.x - s.x), height: abs(cur.y - s.y))
+        if selectionRect.width > 2 && selectionRect.height > 2 {
+            startSelectionDimAnimation()
+        }
         needsDisplay = true
     }
 
@@ -869,6 +916,8 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             positionDockAlignedToLastUsed(anchorPoint: lastMouseUpPoint)
         } else {
             selectionRect = .zero
+            stopSelectionDimAnimation()
+            selectionDimProgress = 0
             dockShell.isHidden = true
             semanticCard.isHidden = true
         }
@@ -882,6 +931,8 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         selectionRect = rect
         isLocked = true
         keyboardSelectionActive = false
+        stopSelectionDimAnimation()
+        selectionDimProgress = 1
         let targetIndex = orbButtons.firstIndex(where: { $0.action == selectedAction }) ?? 0
         keyboardOrbIndex = targetIndex
         let dockW = orbRow.frame.width
@@ -919,6 +970,8 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         selectionRect = rect
         isLocked = true
         keyboardSelectionActive = false
+        stopSelectionDimAnimation()
+        selectionDimProgress = 1
         guard let orb = orbButtons.first(where: { $0.action == action }) else { return }
         pendingAIAction = action
         semanticCard.isHidden = true
@@ -972,6 +1025,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             resize: resize,
             step: step
         )
+        startSelectionDimAnimation()
         needsDisplay = true
     }
 
@@ -993,6 +1047,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         if event.keyCode == 48 && !isLocked {
             ensureKeyboardSelection()
             keyboardSelectionActive = true
+            startSelectionDimAnimation()
             needsDisplay = true
             return
         }
