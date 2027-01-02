@@ -800,7 +800,7 @@ private final class ScrollIndicatorView: NSView {
     var onDrag: ((CGFloat) -> Void)?
     private let thumbLayer = CALayer()
     private let thumbWidth: CGFloat = 3
-    private var lastY: CGFloat = 0
+    private var lastWindowY: CGFloat = 0
     private var isDragging = false
     private var isHovering = false
     private var trackingAreaRef: NSTrackingArea?
@@ -860,16 +860,19 @@ private final class ScrollIndicatorView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         isDragging = true
-        lastY = convert(event.locationInWindow, from: nil).y
+        // Track window coordinates: this view moves with the scroll position,
+        // so its local coordinate space would feed the knob movement back into
+        // every subsequent drag delta.
+        lastWindowY = event.locationInWindow.y
         NSCursor.closedHand.push()
         updateThumb()
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard isDragging else { return }
-        let currentY = convert(event.locationInWindow, from: nil).y
-        let downwardDelta = lastY - currentY
-        lastY = currentY
+        let currentWindowY = event.locationInWindow.y
+        let downwardDelta = lastWindowY - currentWindowY
+        lastWindowY = currentWindowY
         onDrag?(downwardDelta)
     }
 
