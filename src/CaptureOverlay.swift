@@ -781,24 +781,52 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             ctx.fill(bounds)
             let hint = "已定格 · 左键划选，或按方向键框选 · Esc 取消"
             let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 10.7, weight: .medium),
-                .foregroundColor: PinPillTheme.ink
+                .font: PinPillNotificationStyle.font,
+                .foregroundColor: PinPillNotificationStyle.textColor
             ]
             let sz = (hint as NSString).size(withAttributes: attrs)
+            let badgeH = PinPillNotificationStyle.height
+            let badgeW = PinPillNotificationStyle.leftInset
+                + PinPillNotificationStyle.iconSize
+                + PinPillNotificationStyle.iconTextGap
+                + sz.width
+                + PinPillNotificationStyle.rightInset
             let badgeRect = CGRect(
-                x: (bounds.width - sz.width) / 2 - 12,
+                x: (bounds.width - badgeW) / 2,
                 y: bounds.height - 48,
-                width: sz.width + 24,
-                height: 27
+                width: badgeW,
+                height: badgeH
             )
-            let badgePath = NSBezierPath(roundedRect: badgeRect, xRadius: 13.5, yRadius: 13.5)
-            NSColor(srgbRed: 0.035, green: 0.043, blue: 0.055, alpha: 0.86).setFill()
+            let badgePath = NSBezierPath(
+                roundedRect: badgeRect,
+                xRadius: PinPillNotificationStyle.cornerRadius,
+                yRadius: PinPillNotificationStyle.cornerRadius
+            )
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.24)
+            shadow.shadowBlurRadius = 5
+            shadow.shadowOffset = CGSize(width: 0, height: -2)
+            shadow.set()
+            PinPillTheme.toastAmber.setFill()
             badgePath.fill()
-            PinPillTheme.amber.withAlphaComponent(0.42).setStroke()
+            NSGraphicsContext.restoreGraphicsState()
+            PinPillNotificationStyle.borderColor.setStroke()
             badgePath.lineWidth = 1
             badgePath.stroke()
+            let badgeIcon = PinPillNotificationStyle.statusIcon(for: .success)
+            let iconRect = CGRect(
+                x: badgeRect.minX + PinPillNotificationStyle.leftInset,
+                y: badgeRect.midY - PinPillNotificationStyle.iconSize / 2,
+                width: PinPillNotificationStyle.iconSize,
+                height: PinPillNotificationStyle.iconSize
+            )
+            badgeIcon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
             (hint as NSString).draw(
-                at: CGPoint(x: badgeRect.minX + 12, y: badgeRect.midY - sz.height / 2),
+                at: CGPoint(
+                    x: iconRect.maxX + PinPillNotificationStyle.iconTextGap,
+                    y: badgeRect.midY - sz.height / 2
+                ),
                 withAttributes: attrs
             )
         }

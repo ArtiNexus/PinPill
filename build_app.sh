@@ -109,6 +109,7 @@ APP_SOURCES=(
   "${ROOT_DIR}/src/AutoSend.swift"
   "${ROOT_DIR}/src/CaptureOverlay.swift"
   "${ROOT_DIR}/src/PinPillCursor.swift"
+  "${ROOT_DIR}/src/PinPillNotificationStyle.swift"
   "${ROOT_DIR}/src/ToastHUD.swift"
   "${ROOT_DIR}/src/PinPillTheme.swift"
   "${ROOT_DIR}/src/MenuPopoverController.swift"

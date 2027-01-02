@@ -344,6 +344,26 @@ expect(
     PinPillCursor.brandPointer.hotSpot == PinPillCursor.hotSpot,
     "brand pointer hotspot sits at the top-left tip"
 )
+expect(
+    PinPillNotificationStyle.height == 27
+        && PinPillNotificationStyle.cornerRadius == 13.5,
+    "compact notification uses a 27 pt capsule"
+)
+expect(
+    abs(PinPillNotificationStyle.font.pointSize - 10.7) < 0.01,
+    "compact notification uses 10.7 pt text"
+)
+expect(
+    PinPillNotificationStyle.iconSize == 16
+        && PinPillNotificationStyle.leftInset == 9
+        && PinPillNotificationStyle.iconTextGap == 6
+        && PinPillNotificationStyle.rightInset == 12,
+    "compact notification spacing matches the HTML reference"
+)
+expect(
+    PinPillNotificationStyle.statusIcon(for: .success).tiffRepresentation != nil,
+    "compact notification status icon renders"
+)
 
 // JSON round trip & markdown
 let original = sampleBundle()

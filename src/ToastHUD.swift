@@ -37,9 +37,63 @@ private final class ToastTitleView: NSView {
             string: title,
             attributes: [
                 .font: font,
-                .foregroundColor: NSColor.black
+                .foregroundColor: PinPillNotificationStyle.textColor
             ]
         ).draw(in: bounds)
+    }
+}
+
+private final class ToastSpinnerView: NSView {
+    private let trackLayer = CAShapeLayer()
+    private let arcLayer = CAShapeLayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        trackLayer.fillColor = NSColor.clear.cgColor
+        trackLayer.strokeColor = NSColor.black.withAlphaComponent(0.20).cgColor
+        trackLayer.lineWidth = 1.5
+        arcLayer.fillColor = NSColor.clear.cgColor
+        arcLayer.strokeColor = NSColor.black.withAlphaComponent(0.82).cgColor
+        arcLayer.lineWidth = 1.5
+        arcLayer.lineCap = .round
+        arcLayer.strokeStart = 0
+        arcLayer.strokeEnd = 0.27
+        layer?.addSublayer(trackLayer)
+        layer?.addSublayer(arcLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layout() {
+        super.layout()
+        let path = CGPath(
+            ellipseIn: bounds.insetBy(dx: 0.75, dy: 0.75),
+            transform: nil
+        )
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        trackLayer.frame = bounds
+        trackLayer.path = path
+        arcLayer.frame = bounds
+        arcLayer.path = path
+        CATransaction.commit()
+    }
+
+    func startSpinning() {
+        guard arcLayer.animation(forKey: "pinpill.toast.spin") == nil else { return }
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        spin.fromValue = 0
+        spin.toValue = Double.pi * 2
+        spin.duration = 1.05
+        spin.repeatCount = .infinity
+        arcLayer.add(spin, forKey: "pinpill.toast.spin")
+    }
+
+    func stopSpinning() {
+        arcLayer.removeAnimation(forKey: "pinpill.toast.spin")
     }
 }
 
@@ -47,12 +101,6 @@ final class ToastHUD {
     static var currentWindow: NSWindow?
     private static var processingWindow: NSWindow?
     static var currentProcessingWindow: NSWindow? { processingWindow }
-
-    private enum Tone {
-        case success
-        case warning
-        case error
-    }
 
     static func show(_ text: String, on screen: NSScreen) {
         showResult(title: text, confidence: nil, savedTokens: nil, redacted: 0, accent: PinPillTheme.amber, on: screen)
@@ -64,16 +112,16 @@ final class ToastHUD {
             if let old = currentWindow { currentWindow = nil; old.orderOut(nil) }
 
             let tone = inferredTone(title: title, confidence: confidence)
-            let font = NSFont.systemFont(ofSize: 14, weight: .regular)
+            let font = PinPillNotificationStyle.font
             let textWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width)
-            let leftInset: CGFloat = 14
-            let iconSize: CGFloat = 22
-            let iconTextGap: CGFloat = 10
-            let rightInset: CGFloat = 16
+            let leftInset = PinPillNotificationStyle.leftInset
+            let iconSize = PinPillNotificationStyle.iconSize
+            let iconTextGap = PinPillNotificationStyle.iconTextGap
+            let rightInset = PinPillNotificationStyle.rightInset
             let desiredWidth = leftInset + iconSize + iconTextGap + textWidth + rightInset
             let maxWidth = max(240, screen.frame.width - 80)
             let w = min(maxWidth, desiredWidth)
-            let h: CGFloat = 36
+            let h = PinPillNotificationStyle.height
             let rect = NSRect(x: screen.frame.midX - w / 2, y: screen.frame.maxY - h - 42, width: w, height: h)
             let startRect = rect.offsetBy(dx: 0, dy: 6)
 
@@ -94,7 +142,7 @@ final class ToastHUD {
             capsule.layer?.masksToBounds = true
             capsule.layer?.backgroundColor = PinPillTheme.toastAmber.cgColor
             capsule.layer?.borderWidth = 1
-            capsule.layer?.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+            capsule.layer?.borderColor = PinPillNotificationStyle.borderColor.cgColor
 
             let icon = NSImageView(
                 frame: NSRect(
@@ -104,7 +152,7 @@ final class ToastHUD {
                     height: iconSize
                 )
             )
-            icon.image = statusIcon(for: tone)
+            icon.image = PinPillNotificationStyle.statusIcon(for: tone)
             icon.imageAlignment = .alignCenter
             icon.imageScaling = .scaleNone
             capsule.addSubview(icon)
@@ -177,16 +225,16 @@ final class ToastHUD {
             if let old = currentWindow { currentWindow = nil; old.orderOut(nil) }
             dismissProcessingLocked()
 
-            let font = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+            let font = PinPillNotificationStyle.font
             let textWidth = ceil((text as NSString).size(withAttributes: [.font: font]).width)
-            let leftInset: CGFloat = 14
-            let spinnerSize: CGFloat = 16
-            let iconTextGap: CGFloat = 9
-            let rightInset: CGFloat = 16
+            let leftInset = PinPillNotificationStyle.leftInset
+            let spinnerSize = PinPillNotificationStyle.spinnerSize
+            let iconTextGap = PinPillNotificationStyle.iconTextGap
+            let rightInset = PinPillNotificationStyle.rightInset
             let desiredWidth = leftInset + spinnerSize + iconTextGap + textWidth + rightInset
             let maxWidth = max(220, screen.frame.width - 80)
             let w = min(maxWidth, desiredWidth)
-            let h: CGFloat = 36
+            let h = PinPillNotificationStyle.height
             let rect = NSRect(x: screen.frame.midX - w / 2, y: screen.frame.maxY - h - 42, width: w, height: h)
 
             let win = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
@@ -205,9 +253,9 @@ final class ToastHUD {
             capsule.layer?.masksToBounds = true
             capsule.layer?.backgroundColor = PinPillTheme.toastAmber.cgColor
             capsule.layer?.borderWidth = 1
-            capsule.layer?.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
+            capsule.layer?.borderColor = PinPillNotificationStyle.borderColor.cgColor
 
-            let spinner = NSProgressIndicator(
+            let spinner = ToastSpinnerView(
                 frame: NSRect(
                     x: leftInset,
                     y: (h - spinnerSize) / 2,
@@ -215,14 +263,9 @@ final class ToastHUD {
                     height: spinnerSize
                 )
             )
-            spinner.style = .spinning
-            spinner.controlSize = .small
-            spinner.isIndeterminate = true
-            spinner.isDisplayedWhenStopped = true
-            spinner.appearance = NSAppearance(named: .aqua)
             capsule.addSubview(spinner)
             if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                spinner.startAnimation(nil)
+                spinner.startSpinning()
             }
 
             let textSize = (text as NSString).size(withAttributes: [.font: font])
@@ -249,7 +292,7 @@ final class ToastHUD {
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
                 if processingWindow === win {
-                    spinner.stopAnimation(nil)
+                    spinner.stopSpinning()
                     win.orderOut(nil)
                     processingWindow = nil
                 }
@@ -266,10 +309,13 @@ final class ToastHUD {
     private static func dismissProcessingLocked() {
         guard let window = processingWindow else { return }
         processingWindow = nil
+        window.contentView?.subviews
+            .compactMap { $0 as? ToastSpinnerView }
+            .forEach { $0.stopSpinning() }
         window.orderOut(nil)
     }
 
-    private static func inferredTone(title: String, confidence: Double?) -> Tone {
+    private static func inferredTone(title: String, confidence: Double?) -> PinPillNotificationTone {
         if title.contains("失败") || title.contains("无法打开") || title.contains("无法继续") || title.contains("无法生成") {
             return .error
         }
@@ -278,69 +324,5 @@ final class ToastHUD {
             return .warning
         }
         return .success
-    }
-
-    private static func statusIcon(for tone: Tone) -> NSImage {
-        let canvas = NSSize(width: 22, height: 22)
-        return NSImage(size: canvas, flipped: false) { rect in
-            let circleRect = rect.insetBy(dx: 1.5, dy: 1.5)
-            let fillColor: NSColor
-            switch tone {
-            case .success: fillColor = PinPillTheme.toastSuccess
-            case .warning: fillColor = PinPillTheme.toastWarning
-            case .error: fillColor = PinPillTheme.toastError
-            }
-            let circle = NSBezierPath(ovalIn: circleRect)
-            let discShadow = NSShadow()
-            discShadow.shadowColor = NSColor.black.withAlphaComponent(0.30)
-            discShadow.shadowBlurRadius = 1.2
-            discShadow.shadowOffset = CGSize(width: 0, height: -0.8)
-            NSGraphicsContext.saveGraphicsState()
-            discShadow.set()
-            fillColor.setFill()
-            circle.fill()
-            NSGraphicsContext.restoreGraphicsState()
-
-            if tone == .success {
-                NSGraphicsContext.saveGraphicsState()
-                let check = NSBezierPath()
-                check.move(to: NSPoint(x: 7.0, y: 10.8))
-                check.line(to: NSPoint(x: 9.8, y: 8.2))
-                check.line(to: NSPoint(x: 15.0, y: 13.8))
-                check.lineWidth = 1.7
-                check.lineCapStyle = .round
-                check.lineJoinStyle = .round
-                NSColor.white.setStroke()
-                check.stroke()
-                NSGraphicsContext.restoreGraphicsState()
-                return true
-            }
-
-            let symbolName: String
-            switch tone {
-            case .success: symbolName = "checkmark"
-            case .warning: symbolName = "exclamationmark"
-            case .error: symbolName = "xmark"
-            }
-            let base = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) ?? NSImage()
-            let config = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .bold)
-                .applying(NSImage.SymbolConfiguration(hierarchicalColor: NSColor.white))
-            let symbol = base.withSymbolConfiguration(config) ?? base
-            let symbolRect = NSRect(
-                x: (canvas.width - symbol.size.width) / 2,
-                y: (canvas.height - symbol.size.height) / 2,
-                width: symbol.size.width,
-                height: symbol.size.height
-            )
-            let shadow = NSShadow()
-            shadow.shadowColor = NSColor.black.withAlphaComponent(0.42)
-            shadow.shadowBlurRadius = 0.9
-            shadow.shadowOffset = CGSize(width: 0, height: -0.8)
-            NSGraphicsContext.saveGraphicsState()
-            shadow.set()
-            symbol.draw(in: symbolRect)
-            NSGraphicsContext.restoreGraphicsState()
-            return true
-        }
     }
 }
