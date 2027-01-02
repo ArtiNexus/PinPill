@@ -29,6 +29,12 @@ if [ -f "${ICON_SRC}" ]; then
   echo "Bundled AppIcon.icns"
 fi
 
+LUCIDE_ICON_SRC="${ROOT_DIR}/resources/icons/lucide"
+if [ -d "${LUCIDE_ICON_SRC}" ]; then
+  cp -R "${LUCIDE_ICON_SRC}" "${RES_DIR}/LucideIcons"
+  echo "Bundled Lucide Icons (ISC + Feather MIT)"
+fi
+
 cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

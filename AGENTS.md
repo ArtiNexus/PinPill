@@ -18,8 +18,11 @@ explicitly asks for a new direction.
   clipboard beads.
 - Installed app artwork is scaled and clipped by the bead itself. Never shrink
   a rounded-square app icon into a second rounded-square frame inside the bead.
-- Use the shared outline glyph family for PinPill-owned symbols: inbox, saved
-  items, clipboard, folder. Their optical size and stroke language must match.
+- PinPill-owned inbox, saved-items, clipboard, and folder icons use the bundled
+  Lucide transparent SVGs (ISC / Feather MIT). Do not replace them with
+  hand-drawn equivalents without explicit approval.
+- AI tools keep recognizable installed-app icons rather than a separate
+  third-party AI logo catalog.
 
 ## Dark backgrounds
 
@@ -45,3 +48,5 @@ explicitly asks for a new direction.
   capture-overlay system glyphs use 18 pt.
 - The main panel uses 10.5 pt for its favorites and inbox glyphs so they match
   the settings rows; the settings gear keeps its own established size.
+- Dock manager plus/minus circles are 17 pt. Added-item minus buttons are green;
+  available-item plus buttons stay orange.

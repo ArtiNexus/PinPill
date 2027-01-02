@@ -1346,9 +1346,11 @@ final class DockActionCircleButton: NSButton {
     private var isHovering = false
     private var isPressed = false
     private var trackingAreaRef: NSTrackingArea?
+    private let isSelected: Bool
 
-    init(image: NSImage, tooltip: String) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
+    init(image: NSImage, tooltip: String, isSelected: Bool = false) {
+        self.isSelected = isSelected
+        super.init(frame: NSRect(x: 0, y: 0, width: 17, height: 17))
         self.image = image
         self.toolTip = tooltip
         self.isBordered = false
@@ -1357,8 +1359,8 @@ final class DockActionCircleButton: NSButton {
         self.contentTintColor = .white
         self.focusRingType = .exterior
         self.wantsLayer = true
-        self.layer?.cornerRadius = 10
-        self.layer?.backgroundColor = PinPillTheme.amber.cgColor
+        self.layer?.cornerRadius = 8.5
+        self.layer?.backgroundColor = fillColor.cgColor
         self.layer?.borderWidth = 1
         self.layer?.borderColor = NSColor.white.withAlphaComponent(0.18).cgColor
         self.setAccessibilityLabel(tooltip)
@@ -1398,6 +1400,15 @@ final class DockActionCircleButton: NSButton {
     }
 
     private func updateFill() {
+        layer?.backgroundColor = fillColor.cgColor
+    }
+
+    private var fillColor: NSColor {
+        if isSelected {
+            if isPressed { return PinPillTheme.successActionDeep }
+            if isHovering { return PinPillTheme.successActionBright }
+            return PinPillTheme.successAction
+        }
         let color: NSColor
         if isPressed {
             color = PinPillTheme.amberDeep
@@ -1406,7 +1417,7 @@ final class DockActionCircleButton: NSButton {
         } else {
             color = PinPillTheme.amber
         }
-        layer?.backgroundColor = color.cgColor
+        return color
     }
 }
 
@@ -1526,7 +1537,8 @@ final class MenuPopoverController: NSViewController {
         if let glyphKind = PinPillGlyph.Kind(symbolName: name) {
             // The custom family fills its 24 pt source canvas more modestly than
             // SF Symbols. Match their optical bounds before applying relief.
-            colored = PinPillGlyph.image(glyphKind, size: size * 1.3, tint: tint)
+            let glyphSize = glyphKind.usesBundledAsset ? size : size * 1.3
+            colored = PinPillGlyph.image(glyphKind, size: glyphSize, tint: tint)
         } else {
             let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
             let cfg = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
@@ -2788,13 +2800,14 @@ final class MenuPopoverController: NSViewController {
 
         let symName = isOn ? "minus" : "plus"
         let btn = DockActionCircleButton(
-            image: sfIcon(symName, size: 11, tint: .white, relief: false),
-            tooltip: isOn ? "从 Dock 移除" : "加入 Dock"
+            image: sfIcon(symName, size: 10, tint: .white, relief: false),
+            tooltip: isOn ? "从 Dock 移除" : "加入 Dock",
+            isSelected: isOn
         )
         btn.tag = UserMemory.defaultDockOrder.firstIndex(of: act) ?? idx
         btn.target = self
         btn.action = #selector(tapToggleDockItem(_:))
-        btn.frame = NSRect(x: width - 28, y: 7, width: 20, height: 20)
+        btn.frame = NSRect(x: width - 25, y: 8.5, width: 17, height: 17)
         row.addSubview(btn)
 
         let separator = NSView(frame: NSRect(x: 38, y: 33.5, width: width - 46, height: 1))

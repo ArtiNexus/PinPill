@@ -15,6 +15,10 @@ echo "[3/5] Build app and CLI"
 "${ROOT_DIR}/build_app.sh"
 plutil -lint "${ROOT_DIR}/PinPill.app/Contents/Info.plist" >/dev/null
 test -f "${ROOT_DIR}/PinPill.app/Contents/Resources/AppIcon.icns"
+test -f "${ROOT_DIR}/PinPill.app/Contents/Resources/LucideIcons/inbox.svg"
+test -f "${ROOT_DIR}/PinPill.app/Contents/Resources/LucideIcons/bookmark.svg"
+test -f "${ROOT_DIR}/PinPill.app/Contents/Resources/LucideIcons/clipboard.svg"
+test -f "${ROOT_DIR}/PinPill.app/Contents/Resources/LucideIcons/LICENSE"
 test "$(plutil -extract CFBundleShortVersionString raw "${ROOT_DIR}/PinPill.app/Contents/Info.plist")" = "$(tr -d '[:space:]' < "${ROOT_DIR}/VERSION")"
 
 echo "[4/5] Verify app signature"
