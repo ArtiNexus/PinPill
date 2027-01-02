@@ -1,4 +1,10 @@
-# PinPill
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pinpill-banner-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/pinpill-banner-light.png">
+    <img src="docs/assets/pinpill-banner-dark.png" alt="PinPill" width="760">
+  </picture>
+</h1>
 
 PinPill 是一个 macOS 菜单栏小工具：按 `⌘⇧2` 定格当前屏幕，划选一块区域，在本地完成 OCR、文字脱敏和图片压缩，再把结果复制、暂存、收藏或交给已安装的 AI 工具。
 
