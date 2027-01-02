@@ -85,3 +85,139 @@ enum PinPillBadgeMetrics {
         return 8.3
     }
 }
+
+/// One shared outline family for PinPill's own destinations. SF Symbols mixes
+/// filled trays, bookmarks and clipboards, which makes the glyphs look like
+/// unrelated objects once they sit inside the same graphite rail.
+enum PinPillGlyph {
+    enum Kind {
+        case tray
+        case bookmark
+        case clipboard
+        case folder
+
+        init?(symbolName: String) {
+            switch symbolName {
+            case "tray", "tray.fill", "tray.and.arrow.down",
+                 "tray.and.arrow.down.fill":
+                self = .tray
+            case "bookmark", "bookmark.fill":
+                self = .bookmark
+            case "clipboard", "clipboard.fill":
+                self = .clipboard
+            case "folder", "folder.fill":
+                self = .folder
+            default:
+                return nil
+            }
+        }
+    }
+
+    static func image(
+        _ kind: Kind,
+        size: CGFloat,
+        tint: NSColor = PinPillTheme.iconPearl
+    ) -> NSImage {
+        NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
+            let scale = size / 24.0
+            func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
+                NSPoint(x: x * scale, y: (24.0 - y) * scale)
+            }
+            func stroke(_ path: NSBezierPath) {
+                path.lineWidth = max(1.15, size * 0.08)
+                path.lineCapStyle = .round
+                path.lineJoinStyle = .round
+                tint.setStroke()
+                path.stroke()
+            }
+
+            switch kind {
+            case .tray:
+                let body = NSBezierPath()
+                body.move(to: p(4.0, 5.5))
+                body.line(to: p(20.0, 5.5))
+                body.line(to: p(21.3, 14.8))
+                body.curve(
+                    to: p(18.5, 18.0),
+                    controlPoint1: p(21.5, 16.5),
+                    controlPoint2: p(20.2, 18.0)
+                )
+                body.line(to: p(5.7, 18.0))
+                body.curve(
+                    to: p(2.9, 14.8),
+                    controlPoint1: p(4.0, 18.0),
+                    controlPoint2: p(2.7, 16.5)
+                )
+                body.close()
+                stroke(body)
+
+                let shelf = NSBezierPath()
+                shelf.move(to: p(3.2, 13.5))
+                shelf.line(to: p(8.4, 13.5))
+                shelf.line(to: p(9.6, 15.5))
+                shelf.line(to: p(14.4, 15.5))
+                shelf.line(to: p(15.6, 13.5))
+                shelf.line(to: p(20.8, 13.5))
+                stroke(shelf)
+
+            case .bookmark:
+                let path = NSBezierPath()
+                path.move(to: p(6.5, 4.5))
+                path.line(to: p(17.5, 4.5))
+                path.line(to: p(17.5, 19.5))
+                path.line(to: p(12.0, 16.1))
+                path.line(to: p(6.5, 19.5))
+                path.close()
+                stroke(path)
+
+            case .clipboard:
+                let board = NSBezierPath(
+                    roundedRect: NSRect(x: 6.0 * scale, y: 5.0 * scale,
+                                        width: 12.0 * scale, height: 15.0 * scale),
+                    xRadius: 2.0 * scale,
+                    yRadius: 2.0 * scale
+                )
+                stroke(board)
+
+                let clip = NSBezierPath()
+                clip.move(to: p(9.0, 5.5))
+                clip.line(to: p(9.0, 4.7))
+                clip.curve(
+                    to: p(10.7, 3.0),
+                    controlPoint1: p(9.0, 3.8),
+                    controlPoint2: p(9.8, 3.0)
+                )
+                clip.line(to: p(13.3, 3.0))
+                clip.curve(
+                    to: p(15.0, 4.7),
+                    controlPoint1: p(14.2, 3.0),
+                    controlPoint2: p(15.0, 3.8)
+                )
+                clip.line(to: p(15.0, 5.5))
+                stroke(clip)
+
+                let lineOne = NSBezierPath()
+                lineOne.move(to: p(9.0, 10.0))
+                lineOne.line(to: p(15.0, 10.0))
+                stroke(lineOne)
+
+                let lineTwo = NSBezierPath()
+                lineTwo.move(to: p(9.0, 14.0))
+                lineTwo.line(to: p(13.0, 14.0))
+                stroke(lineTwo)
+
+            case .folder:
+                let path = NSBezierPath()
+                path.move(to: p(3.0, 6.5))
+                path.line(to: p(9.0, 6.5))
+                path.line(to: p(11.2, 8.7))
+                path.line(to: p(21.0, 8.7))
+                path.line(to: p(21.0, 19.0))
+                path.line(to: p(3.0, 19.0))
+                path.close()
+                stroke(path)
+            }
+            return true
+        }
+    }
+}

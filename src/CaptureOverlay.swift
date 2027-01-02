@@ -112,9 +112,12 @@ final class DockOrbButton: NSView {
             )
         }
 
+        // Installed apps only expose their rounded-square icon through
+        // NSWorkspace. Scale that artwork past the circular viewport and let the
+        // bead clip it, so there is never a second squircle inside the bead.
         let iconRect = isAppIcon
-            ? orbRect.insetBy(dx: 5.0, dy: 5.0)
-            : orbRect.insetBy(dx: 5.5, dy: 5.5)
+            ? orbRect.insetBy(dx: -3.5, dy: -3.5)
+            : orbRect.insetBy(dx: 2.5, dy: 2.5)
         iconImage.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
 
         // 3. Directional light only on the rim, so it reads as a tactile bead
@@ -359,7 +362,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         dockShell.layer?.cornerRadius = 19
         dockShell.layer?.backgroundColor = NSColor(srgbRed: 0.039, green: 0.047, blue: 0.059, alpha: 0.90).cgColor
         dockShell.layer?.borderWidth = 1
-        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14).cgColor
         dockShell.layer?.shadowColor = NSColor.black.cgColor
         dockShell.layer?.shadowOpacity = 0.38
         dockShell.layer?.shadowRadius = 13
@@ -375,6 +378,10 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         ).cgColor
         dockBackdrop.layer?.cornerRadius = 19
         dockBackdrop.layer?.masksToBounds = true
+        dockBackdrop.layer?.borderWidth = 0.75
+        dockBackdrop.layer?.borderColor = NSColor(
+            srgbRed: 1, green: 1, blue: 1, alpha: 0.075
+        ).cgColor
         dockBackdrop.autoresizingMask = [.width, .height]
         dockBackdrop.frame = dockShell.bounds
         dockShell.addSubview(dockBackdrop)
@@ -388,9 +395,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             (.codex, loadDockIcon(for: .codex, fallbackSymbol: "bubble.left.and.text.bubble.right"), true, 0),
             (.claude, loadDockIcon(for: .claude, fallbackSymbol: "brain"), true, 0),
             (.chrome, loadDockIcon(for: .chrome, fallbackSymbol: "globe"), true, 0),
-            (.obsidian, makeSymbolIcon("bookmark.fill", tint: PinPillTheme.iconPearl), false, 0),
-            (.inbox, makeSymbolIcon("tray.and.arrow.down.fill", tint: PinPillTheme.iconPearl), false, inboxCount),
-            (.clipboard, makeSymbolIcon("clipboard.fill", tint: PinPillTheme.iconPearl), false, 0),
+            (.obsidian, PinPillGlyph.image(.bookmark, size: 22), false, 0),
+            (.inbox, PinPillGlyph.image(.tray, size: 22), false, inboxCount),
+            (.clipboard, PinPillGlyph.image(.clipboard, size: 22), false, 0),
         ]
         let installedEnabled = allDefs.filter {
             enabledSet.contains($0.0) && AppRegistry.isAvailable($0.0)
@@ -514,7 +521,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         dockShell.layer?.cornerRadius = 19
         orbRow.isHidden = false
         composerRow.isHidden = true
-        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14).cgColor
         dockShell.isHidden = false
 
         for (index, orb) in orbButtons.enumerated() {
@@ -617,7 +624,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             pendingAIAction = nil
             composerRow.isHidden = true
             orbRow.isHidden = false
-            dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
+            dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14).cgColor
             dockShell.layer?.cornerRadius = 19
             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 dockShell.frame = normalDockFrame
@@ -991,7 +998,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         normalDockFrame = NSRect(x: dx, y: dy, width: dockW, height: dockHeight)
         dockShell.frame = normalDockFrame
         dockShell.layer?.cornerRadius = 19
-        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14).cgColor
         dockShell.isHidden = false
         orbRow.isHidden = false
         composerRow.isHidden = true

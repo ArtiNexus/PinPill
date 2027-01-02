@@ -199,15 +199,18 @@ enum AppRegistry {
             return NSImage(systemSymbolName: symbol, accessibilityDescription: spec.name)
                 ?? NSImage(size: NSSize(width: 24, height: 24))
         }
-        let symbol: String
         switch action {
-        case .inbox: symbol = "tray.fill"
-        case .obsidian: symbol = "bookmark.fill"
-        case .clipboard: symbol = "clipboard.fill"
-        default: symbol = fallbackSymbol ?? "square.grid.2x2"
+        case .inbox:
+            return PinPillGlyph.image(.tray, size: 22)
+        case .obsidian:
+            return PinPillGlyph.image(.bookmark, size: 22)
+        case .clipboard:
+            return PinPillGlyph.image(.clipboard, size: 22)
+        default:
+            let symbol = fallbackSymbol ?? "square.grid.2x2"
+            return NSImage(systemSymbolName: symbol, accessibilityDescription: action.shortName)
+                ?? NSImage(size: NSSize(width: 24, height: 24))
         }
-        return NSImage(systemSymbolName: symbol, accessibilityDescription: action.shortName)
-            ?? NSImage(size: NSSize(width: 24, height: 24))
     }
 
     static func sourceIcon(bundleId: String?, app: String) -> NSImage {

@@ -1319,19 +1319,24 @@ private final class CompactOnboardingSceneView: NSView {
                 NSColor(srgbRed: 0.137, green: 0.157, blue: 0.196, alpha: 1).setFill()
             }
             node.fill()
-            if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) {
-                let tint: NSColor = index == 1 ? PinPillTheme.amberInk : PinPillTheme.iconPearl
+            let tint: NSColor = index == 1 ? PinPillTheme.amberInk : PinPillTheme.iconPearl
+            let configured: NSImage
+            if let glyphKind = PinPillGlyph.Kind(symbolName: symbolName) {
+                configured = PinPillGlyph.image(glyphKind, size: 10.5, tint: tint)
+            } else if let symbol = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil) {
                 let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
                     .applying(NSImage.SymbolConfiguration(hierarchicalColor: tint))
-                let configured = symbol.withSymbolConfiguration(cfg) ?? symbol
-                let symbolRect = NSRect(
-                    x: nodeRect.midX - configured.size.width / 2,
-                    y: nodeRect.midY - configured.size.height / 2,
-                    width: configured.size.width,
-                    height: configured.size.height
-                )
-                configured.draw(in: symbolRect)
+                configured = symbol.withSymbolConfiguration(cfg) ?? symbol
+            } else {
+                configured = NSImage(size: NSSize(width: 10.5, height: 10.5))
             }
+            let symbolRect = NSRect(
+                x: nodeRect.midX - configured.size.width / 2,
+                y: nodeRect.midY - configured.size.height / 2,
+                width: configured.size.width,
+                height: configured.size.height
+            )
+            configured.draw(in: symbolRect)
             nodeX += nodeSize + nodeGap
         }
     }
@@ -1516,10 +1521,15 @@ final class MenuPopoverController: NSViewController {
         tint: NSColor = .white,
         relief: Bool = false
     ) -> NSImage {
-        let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
-        let cfg = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
-            .applying(NSImage.SymbolConfiguration(hierarchicalColor: tint))
-        let colored = base.withSymbolConfiguration(cfg) ?? base
+        let colored: NSImage
+        if let glyphKind = PinPillGlyph.Kind(symbolName: name) {
+            colored = PinPillGlyph.image(glyphKind, size: size, tint: tint)
+        } else {
+            let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()
+            let cfg = NSImage.SymbolConfiguration(pointSize: size, weight: .medium)
+                .applying(NSImage.SymbolConfiguration(hierarchicalColor: tint))
+            colored = base.withSymbolConfiguration(cfg) ?? base
+        }
         guard relief else { return colored }
 
         let padding: CGFloat = 2
