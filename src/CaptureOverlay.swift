@@ -3,15 +3,16 @@ import CoreGraphics
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
-// MARK: - Compact 26px Glass Orb (32px hit target, spring damped)
+// MARK: - Refined 26px Graphite Bead (32px hit target, spring damped)
 
 final class DockOrbButton: NSView {
     let action: RouteAction
     let iconImage: NSImage
     let isAppIcon: Bool
     let badgeCount: Int
-    let isLastUsed: Bool
-    let isAccent: Bool
+    var isSelected: Bool {
+        didSet { needsDisplay = true }
+    }
     var isKeyboardHighlighted = false {
         didSet { needsDisplay = true }
     }
@@ -20,13 +21,12 @@ final class DockOrbButton: NSView {
     private var velocity: CGFloat = 0.0
     private var onTap: (RouteAction) -> Void
 
-    init(action: RouteAction, iconImage: NSImage, isAppIcon: Bool = true, badgeCount: Int = 0, isLastUsed: Bool = false, isAccent: Bool = false, onTap: @escaping (RouteAction) -> Void) {
+    init(action: RouteAction, iconImage: NSImage, isAppIcon: Bool = true, badgeCount: Int = 0, isSelected: Bool = false, onTap: @escaping (RouteAction) -> Void) {
         self.action = action
         self.iconImage = iconImage
         self.isAppIcon = isAppIcon
         self.badgeCount = badgeCount
-        self.isLastUsed = isLastUsed
-        self.isAccent = isAccent
+        self.isSelected = isSelected
         self.onTap = onTap
         super.init(frame: NSRect(x: 0, y: 0, width: 32, height: 32))
         wantsLayer = true
@@ -81,78 +81,102 @@ final class DockOrbButton: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let orbRect = bounds.insetBy(dx: 3, dy: 3)
 
-        // 1. Soft spherical drop shadow
+        // 1. Tight contact shadow. The bead should sit on the shell, not float above it.
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: 0, height: -3), blur: 7,
-                      color: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.45).cgColor)
-        ctx.setFillColor(NSColor(srgbRed: 0.14, green: 0.16, blue: 0.22, alpha: 0.95).cgColor)
+        ctx.setShadow(offset: CGSize(width: 0, height: -1), blur: 2.5,
+                      color: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.36).cgColor)
+        ctx.setFillColor(NSColor(srgbRed: 0.13, green: 0.15, blue: 0.18, alpha: 1.0).cgColor)
         ctx.fillEllipse(in: orbRect)
         ctx.restoreGState()
 
-        // 2. Full-bleed circular clip
+        // 2. Shared refined-graphite base. Every entry uses the same bead; brand
+        //    marks keep their own colours and system actions stay pearl white.
         ctx.saveGState()
         ctx.addPath(CGPath(ellipseIn: orbRect, transform: nil))
         ctx.clip()
 
-        if isAppIcon {
-            ctx.setFillColor(NSColor(srgbRed: 0.16, green: 0.16, blue: 0.16, alpha: 1.0).cgColor)
-            ctx.fill(orbRect)
-            iconImage.draw(in: orbRect.insetBy(dx: -3.5, dy: -3.5), from: .zero, operation: .sourceOver, fraction: 1.0)
-        } else {
-            let baseColors: [CGColor] = isAccent
-                ? [PinPillTheme.amber.cgColor,
-                   PinPillTheme.amberDeep.cgColor]
-                : [NSColor(srgbRed: 0.32, green: 0.38, blue: 0.50, alpha: 1.0).cgColor,
-                   NSColor(srgbRed: 0.13, green: 0.16, blue: 0.24, alpha: 1.0).cgColor]
-            let grad = CGGradient(
-                colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                colors: baseColors as CFArray,
-                locations: [0, 1]
-            )!
-            ctx.drawRadialGradient(grad, startCenter: CGPoint(x: orbRect.midX - 4, y: orbRect.midY + 6),
-                                   startRadius: 1.5, endCenter: CGPoint(x: orbRect.midX, y: orbRect.midY),
-                                   endRadius: orbRect.width * 0.65, options: [.drawsAfterEndLocation])
-            iconImage.draw(in: orbRect.insetBy(dx: 6.5, dy: 6.5), from: .zero, operation: .sourceOver, fraction: 1.0)
+        if let beadGradient = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            colors: [
+                NSColor(srgbRed: 0.204, green: 0.227, blue: 0.267, alpha: 1.0).cgColor,
+                NSColor(srgbRed: 0.169, green: 0.188, blue: 0.227, alpha: 1.0).cgColor,
+                NSColor(srgbRed: 0.141, green: 0.161, blue: 0.200, alpha: 1.0).cgColor
+            ] as CFArray,
+            locations: [0.0, 0.48, 1.0]
+        ) {
+            ctx.drawLinearGradient(
+                beadGradient,
+                start: CGPoint(x: orbRect.midX, y: orbRect.maxY),
+                end: CGPoint(x: orbRect.midX, y: orbRect.minY),
+                options: []
+            )
         }
 
-        // 3. Liquid Bead lower refraction vignette
-        if let vig = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                colors: [NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0).cgColor,
-                                         NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.32).cgColor] as CFArray,
-                                locations: [0.40, 1.0]) {
-            ctx.drawRadialGradient(vig, startCenter: CGPoint(x: orbRect.midX, y: orbRect.midY + 4),
-                                   startRadius: orbRect.width * 0.10, endCenter: CGPoint(x: orbRect.midX, y: orbRect.midY),
-                                   endRadius: orbRect.width * 0.56, options: [.drawsAfterEndLocation])
+        let iconRect = isAppIcon
+            ? orbRect.insetBy(dx: 5.0, dy: 5.0)
+            : orbRect.insetBy(dx: 5.5, dy: 5.5)
+        iconImage.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1.0)
+
+        // 3. Directional light only on the rim, so it reads as a tactile bead
+        //    rather than a glossy toy or a bright grey button.
+        let topEdge = CGRect(x: orbRect.minX + 2.5, y: orbRect.maxY - 3.5,
+                             width: orbRect.width - 5, height: 3.5)
+        if let topGradient = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            colors: [
+                NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.14).cgColor,
+                NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0).cgColor
+            ] as CFArray,
+            locations: [0, 1]
+        ) {
+            ctx.saveGState()
+            ctx.clip(to: topEdge)
+            ctx.drawLinearGradient(
+                topGradient,
+                start: CGPoint(x: topEdge.midX, y: topEdge.maxY),
+                end: CGPoint(x: topEdge.midX, y: topEdge.minY),
+                options: []
+            )
+            ctx.restoreGState()
         }
 
-        // 4. Pronounced top curved Liquid Glass crescent specular highlight
-        let glossRect = CGRect(x: orbRect.minX + 3.5, y: orbRect.midY + 1.5, width: orbRect.width - 7, height: orbRect.height * 0.38)
-        ctx.addPath(CGPath(ellipseIn: glossRect, transform: nil))
-        ctx.clip()
-        if let gg = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
-                               colors: [NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.58).cgColor,
-                                        NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.04).cgColor] as CFArray,
-                               locations: [0, 1]) {
-            ctx.drawLinearGradient(gg, start: CGPoint(x: glossRect.midX, y: glossRect.maxY),
-                                   end: CGPoint(x: glossRect.midX, y: glossRect.minY), options: [])
+        let bottomEdge = CGRect(x: orbRect.minX + 2.5, y: orbRect.minY,
+                                width: orbRect.width - 5, height: 3.5)
+        if let bottomGradient = CGGradient(
+            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!,
+            colors: [
+                NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0).cgColor,
+                NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.18).cgColor
+            ] as CFArray,
+            locations: [0, 1]
+        ) {
+            ctx.saveGState()
+            ctx.clip(to: bottomEdge)
+            ctx.drawLinearGradient(
+                bottomGradient,
+                start: CGPoint(x: bottomEdge.midX, y: bottomEdge.maxY),
+                end: CGPoint(x: bottomEdge.midX, y: bottomEdge.minY),
+                options: []
+            )
+            ctx.restoreGState()
         }
         ctx.restoreGState()
 
-        // 5. Crisp glass rim tied to the current bright-orange brand accent.
+        // 4. Neutral 12% rim; orange is reserved for the active/selected item.
         ctx.saveGState()
         ctx.addPath(CGPath(ellipseIn: orbRect, transform: nil))
-        if isLastUsed || isKeyboardHighlighted || currentScale > 1.12 {
-            ctx.setShadow(offset: .zero, blur: 5, color: PinPillTheme.amber.withAlphaComponent(0.74).cgColor)
+        if isSelected || isKeyboardHighlighted {
+            ctx.setShadow(offset: .zero, blur: 5, color: PinPillTheme.amber.withAlphaComponent(0.52).cgColor)
             ctx.setStrokeColor(PinPillTheme.amber.cgColor)
-            ctx.setLineWidth(isKeyboardHighlighted ? 2.0 : (isLastUsed ? 1.8 : 1.4))
+            ctx.setLineWidth(isKeyboardHighlighted ? 1.9 : 1.7)
         } else {
-            ctx.setStrokeColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.52).cgColor)
+            ctx.setStrokeColor(NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.12).cgColor)
             ctx.setLineWidth(1.0)
         }
         ctx.strokePath()
         ctx.restoreGState()
 
-        // 6. WeChat-style RED circular numeric badge
+        // 5. WeChat-style RED circular numeric badge
         if badgeCount > 0 {
             let bRect = CGRect(
                 x: orbRect.maxX - 10.5,
@@ -219,6 +243,7 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
 
     // Dock container that MORPHS IN PLACE into the AI input bar (zero second jump!)
     private let dockShell = NSVisualEffectView()
+    private let dockBackdrop = NSView()
     private let orbRow = NSView()
     private var orbButtons: [DockOrbButton] = []
     private let semanticCard = NSView()
@@ -236,9 +261,9 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     private var trackingArea: NSTrackingArea?
 
     private let orbSize: CGFloat = 32
-    private let orbGap: CGFloat = 0
-    private let orbInset: CGFloat = 4
-    private let dockHeight: CGFloat = 34
+    private let orbGap: CGFloat = 3
+    private let orbInset: CGFloat = 6
+    private let dockHeight: CGFloat = 38
     private var normalDockFrame: NSRect = .zero
 
     init(frame: NSRect, frozenImage: CGImage,
@@ -310,7 +335,11 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     }
 
     private func loadDockIcon(for action: RouteAction, fallbackSymbol: String) -> NSImage {
-        AppRegistry.icon(for: action, fallbackSymbol: fallbackSymbol)
+        let image = AppRegistry.icon(for: action, fallbackSymbol: fallbackSymbol)
+        if image.isTemplate {
+            return makeSymbolIcon(fallbackSymbol, tint: PinPillTheme.iconPearl)
+        }
+        return image
     }
 
     private func makeSymbolIcon(_ name: String, tint: NSColor) -> NSImage {
@@ -321,34 +350,47 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     }
 
     private func setupDockAndMorphComposer() {
-        // Shared compact shell for the 26pt visual orbs and 38pt composer
+        // Shared 38pt shell for the 26pt visual beads and compact composer.
         dockShell.appearance = NSAppearance(named: .darkAqua)
         dockShell.material = .hudWindow
         dockShell.blendingMode = .withinWindow
         dockShell.state = .active
         dockShell.wantsLayer = true
-        dockShell.layer?.cornerRadius = 17
-        dockShell.layer?.backgroundColor = NSColor(srgbRed: 0.035, green: 0.047, blue: 0.063, alpha: 0.90).cgColor
+        dockShell.layer?.cornerRadius = 19
+        dockShell.layer?.backgroundColor = NSColor(srgbRed: 0.039, green: 0.047, blue: 0.059, alpha: 0.90).cgColor
         dockShell.layer?.borderWidth = 1
-        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.20).cgColor
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
         dockShell.layer?.shadowColor = NSColor.black.cgColor
-        dockShell.layer?.shadowOpacity = 0.45
-        dockShell.layer?.shadowRadius = 12
-        dockShell.layer?.shadowOffset = CGSize(width: 0, height: -4)
+        dockShell.layer?.shadowOpacity = 0.38
+        dockShell.layer?.shadowRadius = 13
+        dockShell.layer?.shadowOffset = CGSize(width: 0, height: -5)
         dockShell.isHidden = true
+
+        // NSVisualEffectView's HUD material is deliberately airy. A restrained
+        // smoke layer keeps the refined graphite beads legible on every frozen
+        // backdrop without losing the blur beneath it.
+        dockBackdrop.wantsLayer = true
+        dockBackdrop.layer?.backgroundColor = NSColor(
+            srgbRed: 0.039, green: 0.047, blue: 0.059, alpha: 0.78
+        ).cgColor
+        dockBackdrop.layer?.cornerRadius = 19
+        dockBackdrop.layer?.masksToBounds = true
+        dockBackdrop.autoresizingMask = [.width, .height]
+        dockBackdrop.frame = dockShell.bounds
+        dockShell.addSubview(dockBackdrop)
 
         // 1. Dynamically load ONLY user-enabled Dock tools from +/- Settings panel!
         let lastUsed = UserMemory.lastUsed
         let inboxCount = InboxStore.load().count
         let enabledSet = Set(UserMemory.enabledDockItems)
-        let allDefs: [(RouteAction, NSImage, Bool, Int, Bool)] = [
-            (.antigravity, loadDockIcon(for: .antigravity, fallbackSymbol: "sparkles"), true, 0, false),
-            (.codex, loadDockIcon(for: .codex, fallbackSymbol: "bubble.left.and.text.bubble.right"), true, 0, false),
-            (.claude, loadDockIcon(for: .claude, fallbackSymbol: "brain"), true, 0, false),
-            (.chrome, loadDockIcon(for: .chrome, fallbackSymbol: "globe"), true, 0, false),
-            (.obsidian, makeSymbolIcon("bookmark.fill", tint: PinPillTheme.amber), false, 0, false),
-            (.inbox, makeSymbolIcon("tray.and.arrow.down.fill", tint: .black), false, inboxCount, true),
-            (.clipboard, makeSymbolIcon("clipboard.fill", tint: .white), false, 0, false),
+        let allDefs: [(RouteAction, NSImage, Bool, Int)] = [
+            (.antigravity, loadDockIcon(for: .antigravity, fallbackSymbol: "sparkles"), true, 0),
+            (.codex, loadDockIcon(for: .codex, fallbackSymbol: "bubble.left.and.text.bubble.right"), true, 0),
+            (.claude, loadDockIcon(for: .claude, fallbackSymbol: "brain"), true, 0),
+            (.chrome, loadDockIcon(for: .chrome, fallbackSymbol: "globe"), true, 0),
+            (.obsidian, makeSymbolIcon("bookmark.fill", tint: PinPillTheme.iconPearl), false, 0),
+            (.inbox, makeSymbolIcon("tray.and.arrow.down.fill", tint: PinPillTheme.iconPearl), false, inboxCount),
+            (.clipboard, makeSymbolIcon("clipboard.fill", tint: PinPillTheme.iconPearl), false, 0),
         ]
         let installedEnabled = allDefs.filter {
             enabledSet.contains($0.0) && AppRegistry.isAvailable($0.0)
@@ -358,10 +400,10 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             : installedEnabled
 
         var x: CGFloat = orbInset
-        for (act, img, isApp, badge, accent) in defs {
+        for (act, img, isApp, badge) in defs {
             let orb = DockOrbButton(
                 action: act, iconImage: img, isAppIcon: isApp,
-                badgeCount: badge, isLastUsed: act == lastUsed, isAccent: accent,
+                badgeCount: badge, isSelected: act == lastUsed,
                 onTap: { [weak self] chosen in
                     guard let self = self else { return }
                     UserMemory.lastUsed = chosen
@@ -469,15 +511,16 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
 
         normalDockFrame = NSRect(x: dx, y: dy, width: dockW, height: dockH)
         dockShell.frame = normalDockFrame
-        dockShell.layer?.cornerRadius = 17
+        dockShell.layer?.cornerRadius = 19
         orbRow.isHidden = false
         composerRow.isHidden = true
-        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.20).cgColor
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
         dockShell.isHidden = false
 
         for (index, orb) in orbButtons.enumerated() {
             orb.isKeyboardHighlighted = index == targetIndex
-            orb.setTargetScale(orb.action == lastUsed ? 1.08 : 1.0)
+            orb.isSelected = index == targetIndex
+            orb.setTargetScale(1.0)
         }
         showSemanticCard(for: orbButtons[targetIndex])
         ensureAnimTimer()
@@ -510,7 +553,8 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         keyboardOrbIndex = normalized
         for (i, orb) in orbButtons.enumerated() {
             orb.isKeyboardHighlighted = i == normalized
-            orb.setTargetScale(i == normalized ? 1.08 : 1.0)
+            orb.isSelected = i == normalized
+            orb.setTargetScale(1.0)
         }
         showSemanticCard(for: orbButtons[normalized])
         ensureAnimTimer()
@@ -573,8 +617,8 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
             pendingAIAction = nil
             composerRow.isHidden = true
             orbRow.isHidden = false
-            dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.20).cgColor
-            dockShell.layer?.cornerRadius = 17
+            dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
+            dockShell.layer?.cornerRadius = 19
             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 dockShell.frame = normalDockFrame
                 window?.makeFirstResponder(self)
@@ -635,22 +679,23 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
     override func mouseMoved(with event: NSEvent) {
         guard isLocked, !dockShell.isHidden, pendingAIAction == nil else { return }
         let p = convert(event.locationInWindow, from: nil)
-        var closest: DockOrbButton?
-        var closestDist: CGFloat = .greatestFiniteMagnitude
+        let hovered = orbButtons.first { orb in
+            let frame = NSRect(
+                x: dockShell.frame.minX + orb.frame.minX,
+                y: dockShell.frame.minY + orb.frame.minY,
+                width: orb.frame.width,
+                height: orb.frame.height
+            ).insetBy(dx: -2, dy: -2)
+            return frame.contains(p)
+        }
 
+        // Only the item directly under the pointer scales. Neighbours never
+        // react, so a dense rail never behaves like the macOS Dock.
         for orb in orbButtons {
             orb.isKeyboardHighlighted = false
-            let center = CGPoint(x: dockShell.frame.minX + orb.frame.midX, y: dockShell.frame.minY + orb.frame.midY)
-            let dist = hypot(p.x - center.x, p.y - center.y)
-            if dist < closestDist { closestDist = dist; closest = orb }
-            if dist < 110 {
-                let f = max(0, 1.0 - dist / 110.0)
-                orb.setTargetScale(1.0 + 0.22 * (f * f))
-            } else {
-                orb.setTargetScale(1.0)
-            }
+            orb.setTargetScale(orb === hovered ? 1.065 : 1.0)
         }
-        if let c = closest, closestDist < 72 { showSemanticCard(for: c) }
+        if let hovered { showSemanticCard(for: hovered) }
         ensureAnimTimer()
     }
 
@@ -945,14 +990,15 @@ final class FreezeOverlayView: NSView, NSTextFieldDelegate {
         if dy < 18 { dy = min(bounds.height - dockHeight - 40, anchorPoint.y + 12) }
         normalDockFrame = NSRect(x: dx, y: dy, width: dockW, height: dockHeight)
         dockShell.frame = normalDockFrame
-        dockShell.layer?.cornerRadius = 17
-        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.20).cgColor
+        dockShell.layer?.cornerRadius = 19
+        dockShell.layer?.borderColor = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08).cgColor
         dockShell.isHidden = false
         orbRow.isHidden = false
         composerRow.isHidden = true
         for (index, orb) in orbButtons.enumerated() {
             orb.isKeyboardHighlighted = index == targetIndex
-            orb.setTargetScale(index == targetIndex ? 1.08 : 1.0)
+            orb.isSelected = index == targetIndex
+            orb.setTargetScale(1.0)
         }
         showSemanticCard(for: orbButtons[targetIndex])
         stopAnimTimer()
